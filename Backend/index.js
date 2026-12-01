@@ -57,7 +57,7 @@ app.use(
 
 // API
 app.use("/api/auth", authRoutes)//
-app.use("/api/meet_link", meetLinkRoutes)//
+app.use("/api/meet_link", meetLinkRoutes)////
 app.use("/api/meet_link_log", meetLogRoutes)//
 app.use("/api/course", coursesRoutes)//
 app.use("/api/course_purchase", coursePurchase)//
