@@ -34,7 +34,6 @@ coursePurchase.get(
 coursePurchase.post(
     "/",
     requiredAuth,
-    authorization,
     createPurchaseCourse
 );
 

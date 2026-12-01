@@ -1,4 +1,4 @@
-import db from "../config/db.js";
+import db from "../configs/db.js";
 
 // Add column
 export async function addColumn(table, column, type) {

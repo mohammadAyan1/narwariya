@@ -100,6 +100,281 @@ export const registerUser = async (req, res) => {
 };
 
 
+
+// Bul register by admin
+export const bulkRegisterUsers = async (req, res) => {
+    try {
+        const { users } = req.body;
+
+        // Validate array
+        if (!Array.isArray(users) || users.length === 0) {
+            return res.status(400).json({
+                success: false,
+                message: "Please provide users array."
+            });
+        }
+
+        const results = {
+            total: users.length,
+            successful: 0,
+            failed: 0,
+            insertedUsers: [],
+            failedUsers: []
+        };
+
+        // Process users one by one
+        for (let i = 0; i < users.length; i++) {
+            try {
+                const user = users[i];
+
+                const {
+                    name,
+                    phone,
+                    email,
+                    password
+                } = user;
+
+                // Required field validation
+                if (!name || !phone || !password) {
+                    results.failed++;
+
+                    results.failedUsers.push({
+                        row: i + 1,
+                        name: name || null,
+                        phone: phone || null,
+                        reason: "Name, phone and password are required."
+                    });
+
+                    continue;
+                }
+
+                const normalizedName = String(name).trim();
+                const normalizedPhone = String(phone).trim();
+                const normalizedEmail = email
+                    ? String(email).trim().toLowerCase()
+                    : null;
+
+                // Phone validation
+                if (!/^\d{10}$/.test(normalizedPhone)) {
+                    results.failed++;
+
+                    results.failedUsers.push({
+                        row: i + 1,
+                        name: normalizedName,
+                        phone: normalizedPhone,
+                        reason: "Invalid 10-digit phone number."
+                    });
+
+                    continue;
+                }
+
+                // Email validation
+                if (
+                    normalizedEmail &&
+                    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)
+                ) {
+                    results.failed++;
+
+                    results.failedUsers.push({
+                        row: i + 1,
+                        name: normalizedName,
+                        phone: normalizedPhone,
+                        reason: "Invalid email address."
+                    });
+
+                    continue;
+                }
+
+                // Check duplicate phone and email
+                const conditions = ["phone = ?"];
+                const values = [normalizedPhone];
+
+                if (normalizedEmail) {
+                    conditions.push("email = ?");
+                    values.push(normalizedEmail);
+                }
+
+                const [existingUsers] = await db.execute(
+                    `SELECT id, email, phone
+                     FROM users
+                     WHERE ${conditions.join(" OR ")}
+                     LIMIT 1`,
+                    values
+                );
+
+                if (existingUsers.length > 0) {
+                    const existingUser = existingUsers[0];
+
+                    let reason = "User already registered.";
+
+                    if (existingUser.phone === normalizedPhone) {
+                        reason = "Phone number already registered.";
+                    } else if (
+                        normalizedEmail &&
+                        existingUser.email?.toLowerCase() === normalizedEmail
+                    ) {
+                        reason = "Email already registered.";
+                    }
+
+                    results.failed++;
+
+                    results.failedUsers.push({
+                        row: i + 1,
+                        name: normalizedName,
+                        phone: normalizedPhone,
+                        reason
+                    });
+
+                    continue;
+                }
+
+                // Hash password
+                const hashedPassword = await bcrypt.hash(
+                    String(password),
+                    10
+                );
+
+                // Insert user
+                const [insertResult] = await db.execute(
+                    `INSERT INTO users
+                    (name, phone, email, password, image_url, otp_verify)
+                    VALUES (?, ?, ?, ?, ?, 1)`,
+                    [
+                        normalizedName,
+                        normalizedPhone,
+                        normalizedEmail,
+                        hashedPassword,
+                        null
+                    ]
+                );
+
+                results.successful++;
+
+                results.insertedUsers.push({
+                    row: i + 1,
+                    user_id: insertResult.insertId,
+                    name: normalizedName,
+                    phone: normalizedPhone,
+                    email: normalizedEmail
+                });
+
+            } catch (error) {
+                console.error(`User row ${i + 1} Error:`, error);
+
+                results.failed++;
+
+                results.failedUsers.push({
+                    row: i + 1,
+                    name: users[i]?.name || null,
+                    phone: users[i]?.phone || null,
+                    reason: "Failed to register user."
+                });
+            }
+        }
+
+        return res.status(200).json({
+            success: true,
+            message: "Bulk user registration completed.",
+            data: results
+        });
+
+    } catch (error) {
+        console.error("Bulk Registration Error:", error);
+
+        return res.status(500).json({
+            success: false,
+            message: "Bulk registration failed."
+        });
+    }
+};
+
+
+// get all user for admin
+export const getAllUsers = async (req, res) => {
+    try {
+        const {
+            page = 1,
+            limit = 10,
+            search = ""
+        } = req.query;
+
+        const currentPage = Math.max(1, Number(page));
+        const perPage = Math.max(1, Math.min(100, Number(limit)));
+        const offset = (currentPage - 1) * perPage;
+
+        let whereCondition = "";
+        let values = [];
+
+        // Search by name, phone and email
+        if (search.trim()) {
+            whereCondition = `
+                WHERE name LIKE ?
+                OR phone LIKE ?
+                OR email LIKE ?
+            `;
+
+            const searchValue = `%${search.trim()}%`;
+
+            values = [
+                searchValue,
+                searchValue,
+                searchValue
+            ];
+        }
+
+        // Get total users count
+        const [countResult] = await db.execute(
+            `SELECT COUNT(*) AS total
+             FROM users
+             ${whereCondition}`,
+            values
+        );
+
+        const totalUsers = countResult[0].total;
+
+        // Get users
+        const [users] = await db.execute(
+            `SELECT
+                id,
+                name,
+                phone,
+                email,
+                image_url,
+                otp_verify
+             FROM users
+             ${whereCondition}
+             ORDER BY id DESC
+             LIMIT ${perPage} OFFSET ${offset}`,
+            values
+        );
+
+        return res.status(200).json({
+            success: true,
+            message: "Users fetched successfully.",
+            data: {
+                users,
+                pagination: {
+                    totalUsers,
+                    currentPage,
+                    totalPages: Math.ceil(totalUsers / perPage),
+                    limit: perPage,
+                    hasNextPage: currentPage < Math.ceil(totalUsers / perPage),
+                    hasPrevPage: currentPage > 1
+                }
+            }
+        });
+
+    } catch (error) {
+        console.error("Get All Users Error:", error);
+
+        return res.status(500).json({
+            success: false,
+            message: "Failed to fetch users."
+        });
+    }
+};
+
+
 export const login = async (req, res) => {
     let connection;
 
@@ -679,6 +954,51 @@ export const updateUserStatus = async (req, res) => {
         return res.status(500).json({
             success: false,
             message: "User status update failed."
+        });
+    }
+};
+
+
+// logout
+export const logoutUser = async (req, res) => {
+    try {
+        const { id } = req.user;
+
+        const { reamrk = "logout" } = req.body || {};
+
+        if (!id) {
+            return res.status(401).json({
+                success: false,
+                message: "Unauthorized user."
+            });
+        }
+
+        // Save logout activity
+        await db.execute(
+            `INSERT INTO users_log (user_id, reamrk)
+             VALUES (?, ?)`,
+            [id, reamrk]
+        );
+
+        // Clear authentication cookie
+        res.clearCookie("token", {
+            httpOnly: true,
+            secure: process.env.NODE_ENV === "production",
+            sameSite: "none",
+            path: "/"
+        });
+
+        return res.status(200).json({
+            success: true,
+            message: "Logout successfully."
+        });
+
+    } catch (error) {
+        console.error("Logout Error:", error);
+
+        return res.status(500).json({
+            success: false,
+            message: "Logout failed."
         });
     }
 };

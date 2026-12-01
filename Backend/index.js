@@ -13,6 +13,7 @@ import questionRoutes from "./routes/question.routes.js";
 import meetLinkRoutes from "./routes/meet_link.routes.js";
 import meetLogRoutes from "./routes/meetLinkLog.routes.js";
 import answerRoutes from "./routes/answer.routes.js";
+import { addColumn } from "./utils/manageColumns.js";
 
 
 const app = express();
@@ -57,7 +58,7 @@ app.use(
 
 // API
 app.use("/api/auth", authRoutes)//
-app.use("/api/meet_link", meetLinkRoutes)////
+app.use("/api/meet_link", meetLinkRoutes)//
 app.use("/api/meet_link_log", meetLogRoutes)//
 app.use("/api/course", coursesRoutes)//
 app.use("/api/course_purchase", coursePurchase)//
@@ -167,6 +168,9 @@ async function startServer() {
             )
         `);
 
+
+
+
         // ifarme table for video 
         await db.query(`
             CREATE TABLE IF NOT EXISTS video_link (
@@ -239,6 +243,9 @@ async function startServer() {
             )
         `);
 
+
+
+        await addColumn("users_log", "reamrk", "VARCHAR(100)")
 
         const connection = await db.getConnection();
 

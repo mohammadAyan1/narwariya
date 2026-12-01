@@ -9,7 +9,10 @@ import {
     updateMyProfile,
     changePassword,
     changeUserRole,
-    updateUserStatus
+    updateUserStatus,
+    bulkRegisterUsers,
+    getAllUsers,
+    logoutUser
 } from "../controllers/auth.controllers.js";
 
 import requiredAuth from "../middlewares/auth.js";
@@ -28,6 +31,16 @@ authRoutes.post(
     upload.array("files", 1),
     registerUser
 );
+
+// bulk user data insert by admin 
+authRoutes.post("/bulk-register", bulkRegisterUsers);
+
+
+// get all user
+authRoutes.get("/get-all", getAllUsers);
+
+// logout
+authRoutes.post("/logout", requiredAuth, logoutUser);
 
 // Login
 authRoutes.post(
