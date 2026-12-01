@@ -1,0 +1,270 @@
+import "dotenv/config";
+import multer from "multer";
+import express from "express";
+import path from "path";
+import cookieParser from "cookie-parser";
+import cors from "cors";
+import db from "./configs/db.js";
+import authRoutes from "./routes/auth.routes.js";
+import coursesRoutes from "./routes/course.routes.js";
+import coursePurchase from "./routes/coursePurchase.routes.js";
+import videoLInkRoutes from "./routes/video_link.routes.js";
+import questionRoutes from "./routes/question.routes.js";
+import meetLinkRoutes from "./routes/meet_link.routes.js";
+import meetLogRoutes from "./routes/meetLinkLog.routes.js";
+import answerRoutes from "./routes/answer.routes.js";
+
+
+const app = express();
+
+const PORT = process.env.PORT || 3000;
+
+
+// ========================================
+// MIDDLEWARES
+// ========================================
+
+app.use(express.json());
+
+app.use(
+    express.urlencoded({
+        extended: true
+    })
+);
+
+app.use(cookieParser());
+
+app.use(
+    cors({
+        origin: [process.env.CLIENT_URL || "http://localhost:5173", "http://localhost:3001", "https://jewelry-chi-silk.vercel.app", "https://admin-jewellery.vercel.app", "https://jewelerry.netlify.app", "https://admin-nursery.vercel.app", "https://shubham-nursery.onrender.com"],
+        credentials: true
+    })
+);
+
+
+
+// ========================================
+// STATIC UPLOADS
+// ========================================
+
+// Static uploads folder
+app.use(
+    "/uploads",
+    express.static(path.join(process.cwd(), "uploads"))
+);
+
+
+
+// API
+app.use("/api/auth", authRoutes)//
+app.use("/api/meet_link", meetLinkRoutes)//
+app.use("/api/meet_link_log", meetLogRoutes)//
+app.use("/api/course", coursesRoutes)//
+app.use("/api/course_purchase", coursePurchase)//
+app.use("/api/video_link", videoLInkRoutes)//
+app.use("/api/question", questionRoutes)//
+app.use("/api/answer", answerRoutes)
+
+// ========================================
+// ERROR HANDLER
+// ========================================
+
+app.use((err, req, res, next) => {
+
+    if (err instanceof multer.MulterError) {
+        return res.status(
+            err.code === "LIMIT_FILE_SIZE"
+                ? 413
+                : 400
+        ).json({
+            success: false,
+            message: err.message,
+            code: err.code
+        });
+    }
+
+    return res.status(500).json({
+        success: false,
+
+        message:
+            err.message ||
+            "Something went wrong"
+    });
+});
+
+
+
+
+// ========================================
+// START SERVERs
+// ========================================
+
+async function startServer() {
+    try {
+        // user table
+        await db.query(`
+            CREATE TABLE IF NOT EXISTS users (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                name VARCHAR(100) NOT NULL,
+                email VARCHAR(150),
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                image_url VARCHAR(500),
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                role ENUM('USER','ADMIN','EMPLOYEES') NOT NULL DEFAULT 'USER',
+                is_deactive BOOLEAN NOT NULL DEFAULT FALSE,
+                otp_expiry DATETIME,
+                password VARCHAR(250) NOT NULL,
+                otp VARCHAR(6),
+                otp_verify BOOLEAN NOT NULL DEFAULT FALSE,
+                phone VARCHAR(10),
+                token VARCHAR(250)
+            )
+        `);
+
+
+        // question table
+        await db.query(`
+            CREATE TABLE IF NOT EXISTS question (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                question TEXT NOT NULL,
+                options TEXT NOT NULL,
+                answer VARCHAR(2),
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+            )
+        `);
+
+        // answer table
+        await db.query(`
+            CREATE TABLE IF NOT EXISTS answer (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                user_id INT NOT NULL,
+                question_id INT NOT NULL,
+                user_answer VARCHAR(5),
+                question_answer BOOLEAN NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,                
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                FOREIGN KEY (user_id)
+                REFERENCES users(id)
+                ON DELETE CASCADE,
+                FOREIGN KEY (question_id)
+                REFERENCES question(id)
+                ON DELETE CASCADE
+            )
+        `);
+
+
+        // user log track
+        await db.query(`
+            CREATE TABLE IF NOT EXISTS users_log (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                user_id INT NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                FOREIGN KEY (user_id)
+                REFERENCES users(id)
+                ON DELETE CASCADE
+            )
+        `);
+
+        // ifarme table for video 
+        await db.query(`
+            CREATE TABLE IF NOT EXISTS video_link (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                link TEXT NOT NULL,
+                description TEXT,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+            )
+        `);
+
+
+
+
+        // Meet Link
+        await db.query(`
+            CREATE TABLE IF NOT EXISTS meet_link (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                meet_link TEXT,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+            )
+        `);
+
+        // meet link click
+        await db.query(`
+            CREATE TABLE IF NOT EXISTS meet_link_click (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                user_id INT NOT NULL,
+                meet_link_id INT NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                FOREIGN KEY (user_id)
+                REFERENCES users(id)
+                ON DELETE CASCADE,
+                FOREIGN KEY (meet_link_id)
+                REFERENCES meet_link(id)
+                ON DELETE CASCADE
+            )
+        `);
+
+
+        // Course Create
+        await db.query(`
+            CREATE TABLE IF NOT EXISTS course (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                image_url VARCHAR(250), 
+                title VARCHAR(250),
+                description TEXT,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+            )
+        `);
+
+
+        // Course Purchase
+        await db.query(`
+            CREATE TABLE IF NOT EXISTS course_purchase (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                user_id INT NOT NULL,
+                course_id INT NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                FOREIGN KEY (user_id)
+                REFERENCES users(id)
+                ON DELETE CASCADE,
+                FOREIGN KEY (course_id)
+                REFERENCES course(id)
+                ON DELETE CASCADE
+            )
+        `);
+
+
+        const connection = await db.getConnection();
+
+        connection.release();
+
+        app.listen(PORT, () => {
+            console.log(
+                `Server running at http://localhost:${PORT}`
+            );
+
+            console.log(
+                `Swagger: http://localhost:${PORT}/api-docs`
+            );
+
+            console.log(
+                `Swagger JSON: http://localhost:${PORT}/api-docs.json`
+            );
+        });
+
+    } catch (error) {
+        console.error("Server failed to start:", error);
+
+        await db.end();
+
+        process.exit(1);
+    }
+}
+
+startServer();
