@@ -36,8 +36,6 @@ authRoutes.post(
 authRoutes.post("/bulk-register", requiredAuth, authorization, bulkRegisterUsers);
 
 
-// get all user
-authRoutes.get("/get-all", getAllUsers);
 
 // logout
 authRoutes.post("/logout", requiredAuth, logoutUser);
@@ -96,5 +94,11 @@ authRoutes.put(
     authorization,
     updateUserStatus
 );
+
+
+
+// get all user
+authRoutes.get("/get-all", getAllUsers);
+
 
 export default authRoutes;

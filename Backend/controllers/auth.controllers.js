@@ -417,6 +417,8 @@ export const login = async (req, res) => {
             });
         }
 
+
+
         // 4. Find user by phone
         const [existingUsers] = await db.execute(
             `SELECT
@@ -504,6 +506,14 @@ export const login = async (req, res) => {
             `INSERT INTO users_log (user_id) VALUES (?)`,
             [user.id]
         );
+
+
+        await db.query(
+            `INSERT INTO user_sessions (user_id) VALUES (?)`,
+            [user.id]
+        );
+
+
 
         // 13. Commit transaction
         await connection.commit();
@@ -979,6 +989,18 @@ export const logoutUser = async (req, res) => {
             `INSERT INTO users_log (user_id, reamrk)
              VALUES (?, ?)`,
             [id, reamrk]
+        );
+
+
+
+        await db.query(
+            `UPDATE user_sessions
+     SET logout_time = NOW()
+     WHERE user_id = ?
+     AND logout_time IS NULL
+     ORDER BY login_time DESC
+     LIMIT 1`,
+            [req.user.id]
         );
 
         // Clear authentication cookie

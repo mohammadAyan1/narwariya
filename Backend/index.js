@@ -15,7 +15,7 @@ import meetLogRoutes from "./routes/meetLinkLog.routes.js";
 import answerRoutes from "./routes/answer.routes.js";
 import { addColumn } from "./utils/manageColumns.js";
 import breakRoutes from "./routes/break.routes.js";
-
+import userReportRoutes from "./routes/userReport.routes.js";
 const app = express();
 
 const PORT = process.env.PORT || 3000;
@@ -65,7 +65,8 @@ app.use("/api/course_purchase", coursePurchase)//
 app.use("/api/video_link", videoLInkRoutes)//
 app.use("/api/question", questionRoutes)//
 app.use("/api/answer", answerRoutes)//
-app.use("/api/break", breakRoutes);
+app.use("/api/break", breakRoutes);//
+app.use("/api/report", userReportRoutes);//
 
 // ========================================
 // ERROR HANDLER
@@ -147,6 +148,27 @@ async function startServer() {
                 token VARCHAR(250)
             )
         `);
+
+
+
+        await db.query(`
+    CREATE TABLE IF NOT EXISTS user_sessions (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        user_id INT NOT NULL,
+        login_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        logout_time DATETIME DEFAULT NULL,
+
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+
+        INDEX idx_user_session_date (user_id, login_time),
+
+        FOREIGN KEY (user_id)
+            REFERENCES users(id)
+            ON DELETE CASCADE
+    ) ENGINE=InnoDB;
+`);
+
+
 
         // ========================================
         // USER BREAK TABLE
