@@ -581,7 +581,7 @@ export const userLoginLog = async (req, res) => {
                 ul.id AS log_id,
                 ul.created_at AS login_time,
                 ul.updated_at AS last_updated,
-                ul.remark
+                ul.reamrk
 
             FROM users u
 
