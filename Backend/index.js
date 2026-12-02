@@ -14,7 +14,7 @@ import meetLinkRoutes from "./routes/meet_link.routes.js";
 import meetLogRoutes from "./routes/meetLinkLog.routes.js";
 import answerRoutes from "./routes/answer.routes.js";
 import { addColumn } from "./utils/manageColumns.js";
-
+import breakRoutes from "./routes/break.routes.js";
 
 const app = express();
 
@@ -64,7 +64,8 @@ app.use("/api/course", coursesRoutes)//
 app.use("/api/course_purchase", coursePurchase)//
 app.use("/api/video_link", videoLInkRoutes)//
 app.use("/api/question", questionRoutes)//
-app.use("/api/answer", answerRoutes)
+app.use("/api/answer", answerRoutes)//
+app.use("/api/break", breakRoutes);
 
 // ========================================
 // ERROR HANDLER
@@ -102,6 +103,31 @@ app.use((err, req, res, next) => {
 
 async function startServer() {
     try {
+
+
+
+
+        // ========================================
+        // DATABASE DEBUG
+        // ========================================
+
+        const [dbInfo] = await db.query(
+            "SELECT DATABASE() AS database_name"
+        );
+
+        console.log("CONNECTED DATABASE:", dbInfo[0].database_name);
+
+
+        const [usersInfo] = await db.query(
+            "SHOW CREATE TABLE users"
+        );
+
+        console.log(
+            "USERS TABLE:",
+            usersInfo[0]["Create Table"]
+        );
+
+
         // user table
         await db.query(`
             CREATE TABLE IF NOT EXISTS users (
@@ -122,7 +148,30 @@ async function startServer() {
             )
         `);
 
+        // ========================================
+        // USER BREAK TABLE
+        // ========================================
 
+
+        await db.execute(`
+    CREATE TABLE IF NOT EXISTS user_breaks (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        user_id INT NOT NULL,
+        start_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        end_time DATETIME DEFAULT NULL,
+        duration_minutes INT DEFAULT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            ON UPDATE CURRENT_TIMESTAMP,
+
+        active_user_id INT GENERATED ALWAYS AS (
+            CASE WHEN end_time IS NULL THEN user_id ELSE NULL END
+        ) STORED,
+
+        UNIQUE KEY unique_active_break (active_user_id),
+        INDEX idx_user_breaks_user_date (user_id, start_time)
+    ) ENGINE=InnoDB;
+`);
         // question table
         await db.query(`
             CREATE TABLE IF NOT EXISTS question (

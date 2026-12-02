@@ -33,7 +33,7 @@ authRoutes.post(
 );
 
 // bulk user data insert by admin 
-authRoutes.post("/bulk-register", bulkRegisterUsers);
+authRoutes.post("/bulk-register", requiredAuth, authorization, bulkRegisterUsers);
 
 
 // get all user

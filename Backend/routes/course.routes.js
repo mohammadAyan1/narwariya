@@ -34,7 +34,6 @@ coursesRoutes.post(
 coursesRoutes.get(
     "/",
     requiredAuth,
-    authorization,
     getAllCourse
 );
 
