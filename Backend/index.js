@@ -16,6 +16,8 @@ import answerRoutes from "./routes/answer.routes.js";
 import { addColumn } from "./utils/manageColumns.js";
 import breakRoutes from "./routes/break.routes.js";
 import userReportRoutes from "./routes/userReport.routes.js";
+import googleLinkRoutes from "./routes/googleLink.routes.js";
+import googleFormResultRoutes from "./routes/googleFormResult.routes.js";
 const app = express();
 
 const PORT = process.env.PORT || 3000;
@@ -59,6 +61,7 @@ app.use(
 // API
 app.use("/api/auth", authRoutes)//
 app.use("/api/meet_link", meetLinkRoutes)//
+app.use("/api/google_link", googleLinkRoutes)//
 app.use("/api/meet_link_log", meetLogRoutes)//
 app.use("/api/course", coursesRoutes)//
 app.use("/api/course_purchase", coursePurchase)//
@@ -67,6 +70,14 @@ app.use("/api/question", questionRoutes)//
 app.use("/api/answer", answerRoutes)//
 app.use("/api/break", breakRoutes);//
 app.use("/api/report", userReportRoutes);//
+
+
+
+
+app.use(
+    "/api/google_form_result",
+    googleFormResultRoutes
+);
 
 // ========================================
 // ERROR HANDLER
@@ -266,6 +277,17 @@ async function startServer() {
             )
         `);
 
+        // google form link 
+        await db.query(`
+            CREATE TABLE IF NOT EXISTS google_form_link (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                google_form_link TEXT,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+            )
+        `);
+
+
         // meet link click
         await db.query(`
             CREATE TABLE IF NOT EXISTS meet_link_click (
@@ -313,6 +335,44 @@ async function startServer() {
                 ON DELETE CASCADE
             )
         `);
+
+
+
+
+        await db.query(`
+    CREATE TABLE IF NOT EXISTS google_form_result (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        user_id INT NOT NULL,
+        google_form_link_id INT NOT NULL,
+        total_questions INT NOT NULL DEFAULT 0,
+        attempted_questions INT NOT NULL DEFAULT 0,
+        correct_answers INT NOT NULL DEFAULT 0,
+        wrong_answers INT NOT NULL DEFAULT 0,
+        remarks TEXT,
+        evaluated_by INT DEFAULT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            ON UPDATE CURRENT_TIMESTAMP,
+
+        UNIQUE KEY unique_user_form (
+            user_id,
+            google_form_link_id
+        ),
+
+        FOREIGN KEY (user_id)
+            REFERENCES users(id)
+            ON DELETE CASCADE,
+
+        FOREIGN KEY (google_form_link_id)
+            REFERENCES google_form_link(id)
+            ON DELETE CASCADE,
+
+        FOREIGN KEY (evaluated_by)
+            REFERENCES users(id)
+            ON DELETE SET NULL
+    ) ENGINE=InnoDB;
+`);
+
 
 
 
