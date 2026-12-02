@@ -1,4 +1,8 @@
-import db from "../configs/db.js";
+import db, {
+    getHealthyConnection,
+    safeRollback,
+    releaseConnection
+} from "../configs/db.js";
 
 
 export const questionCreate = async (req, res) => {
@@ -16,7 +20,7 @@ export const questionCreate = async (req, res) => {
         }
 
         // Get database connection
-        connection = await db.getConnection();
+        connection = await getHealthyConnection();
 
         // Start transaction
         await connection.beginTransaction();
@@ -83,9 +87,7 @@ export const questionCreate = async (req, res) => {
     } catch (error) {
 
         // Rollback if any error occurs
-        if (connection) {
-            await connection.rollback();
-        }
+        await safeRollback(connection);
 
         console.error("Question Create Error:", error);
 
@@ -95,9 +97,7 @@ export const questionCreate = async (req, res) => {
         });
 
     } finally {
-        if (connection) {
-            connection.release();
-        }
+        releaseConnection(connection);
     }
 };
 

@@ -1,4 +1,8 @@
-import db from "../configs/db.js";
+import db, {
+    getHealthyConnection,
+    safeRollback,
+    releaseConnection
+} from "../configs/db.js";
 import bcrypt from "bcrypt"
 import jwt from "jsonwebtoken";
 
@@ -491,7 +495,7 @@ export const login = async (req, res) => {
         );
 
         // 10. Start database transaction
-        connection = await db.getConnection();
+        connection = await getHealthyConnection();
 
         await connection.beginTransaction();
 
@@ -507,13 +511,10 @@ export const login = async (req, res) => {
             [user.id]
         );
 
-
-        await db.query(
+        await connection.execute(
             `INSERT INTO user_sessions (user_id) VALUES (?)`,
             [user.id]
         );
-
-
 
         // 13. Commit transaction
         await connection.commit();
@@ -553,13 +554,7 @@ export const login = async (req, res) => {
     } catch (error) {
 
         // Rollback transaction
-        if (connection) {
-            try {
-                await connection.rollback();
-            } catch (rollbackError) {
-                console.error("Rollback Error:", rollbackError);
-            }
-        }
+        await safeRollback(connection);
 
         console.error("Login Error:", error);
 
@@ -569,9 +564,7 @@ export const login = async (req, res) => {
         });
 
     } finally {
-        if (connection) {
-            connection.release();
-        }
+        releaseConnection(connection);
     }
 };
 

@@ -1,4 +1,8 @@
-import db from "../configs/db.js";
+import db, {
+    getHealthyConnection,
+    safeRollback,
+    releaseConnection
+} from "../configs/db.js";
 
 // ========================================
 // HELPER: VALIDATE DATE
@@ -62,7 +66,7 @@ export const submitAnswers = async (req, res) => {
             });
         }
 
-        connection = await db.getConnection();
+        connection = await getHealthyConnection();
 
         await connection.beginTransaction();
 
@@ -195,9 +199,7 @@ export const submitAnswers = async (req, res) => {
         });
 
     } catch (error) {
-        if (connection) {
-            await connection.rollback();
-        }
+        await safeRollback(connection);
 
         console.error("Submit Answers Error:", error);
 
@@ -207,9 +209,7 @@ export const submitAnswers = async (req, res) => {
         });
 
     } finally {
-        if (connection) {
-            connection.release();
-        }
+        releaseConnection(connection);
     }
 };
 
