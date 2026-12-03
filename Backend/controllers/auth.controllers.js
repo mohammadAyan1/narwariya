@@ -344,7 +344,8 @@ export const getAllUsers = async (req, res) => {
                 phone,
                 email,
                 image_url,
-                otp_verify
+                otp_verify,
+                role
              FROM users
              ${whereCondition}
              ORDER BY id DESC
@@ -988,12 +989,12 @@ export const logoutUser = async (req, res) => {
 
         await db.query(
             `UPDATE user_sessions
-     SET logout_time = NOW()
+     SET logout_time = NOW(),remark = ?
      WHERE user_id = ?
      AND logout_time IS NULL
      ORDER BY login_time DESC
      LIMIT 1`,
-            [req.user.id]
+            [reamrk, req.user.id]
         );
 
         // Clear authentication cookie

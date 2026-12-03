@@ -176,6 +176,9 @@ async function startServer() {
 `);
 
 
+        await addColumn("user_sessions", "remark", "VARCHAR(30)");
+
+
 
         // ========================================
         // USER BREAK TABLE

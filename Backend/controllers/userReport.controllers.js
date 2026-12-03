@@ -8,7 +8,7 @@ const getDailyReport = async (userId, date) => {
 
     // 1. USER DETAILS
     const [users] = await db.query(
-        `SELECT id, name, email, role
+        `SELECT id, name, email, role, created_at
          FROM users
          WHERE id = ?`,
         [userId]
@@ -27,6 +27,7 @@ const getDailyReport = async (userId, date) => {
             id,
             login_time,
             logout_time,
+            remark,
 
             TIMESTAMPDIFF(
                 SECOND,
@@ -200,6 +201,7 @@ const getDailyReport = async (userId, date) => {
             sessions: sessions.map(session => ({
                 login_time: session.login_time,
                 logout_time: session.logout_time,
+                remark: session.remark,
 
                 working_minutes: toMinutes(
                     Number(session.working_seconds)
