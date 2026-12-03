@@ -103,6 +103,7 @@ export const getPurchaseCourseByUser = async (req, res) => {
                 u.phone AS user_phone,
                 u.role AS user_role,
                 u.image_url AS user_image,
+                u.joining_date,
 
                 cp.id AS course_purchase_id,
                 cp.created_at AS purchase_date,
@@ -121,7 +122,7 @@ export const getPurchaseCourseByUser = async (req, res) => {
             INNER JOIN course c
                 ON c.id = cp.course_id
 
-            WHERE cp.user_id = ?
+            WHERE cp.user_id = ? AND cp.status = 'APPROVE'
 
             ORDER BY cp.created_at DESC
         `, [targetUserId]);
@@ -359,5 +360,195 @@ export const deletePurchaseCourse = async (req, res) => {
             success: false,
             message: "Course purchase deletion failed."
         });
+    }
+};
+
+
+
+
+
+
+// update course status that user request 
+
+
+// ========================================
+// APPROVE / REJECT COURSE PURCHASE
+// ADMIN ONLY
+// ========================================
+
+export const updateCoursePurchaseStatus = async (req, res) => {
+    let connection;
+
+    try {
+        const { id } = req.params;
+        const { status, joining_date } = req.body;
+
+        // Validate purchase ID
+        if (!id || !Number.isInteger(Number(id)) || Number(id) <= 0) {
+            return res.status(400).json({
+                success: false,
+                message: "Valid course purchase ID is required."
+            });
+        }
+
+        // Validate status
+        const allowedStatus = ["APPROVE", "REJECT"];
+
+        if (!status || !allowedStatus.includes(status)) {
+            return res.status(400).json({
+                success: false,
+                message: "Status must be APPROVE or REJECT."
+            });
+        }
+
+        // Validate optional joining date
+        if (joining_date !== undefined && joining_date !== null && joining_date !== "") {
+            if (isNaN(Date.parse(joining_date))) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Please provide a valid joining date."
+                });
+            }
+        }
+
+        connection = await db.getConnection();
+
+        await connection.beginTransaction();
+
+        // Check purchase exists
+        const [purchaseRows] = await connection.execute(
+            `SELECT id, user_id, course_id, status
+             FROM course_purchase
+             WHERE id = ?
+             LIMIT 1
+             FOR UPDATE`,
+            [id]
+        );
+
+        if (purchaseRows.length === 0) {
+            await connection.rollback();
+
+            return res.status(404).json({
+                success: false,
+                message: "Course purchase record not found."
+            });
+        }
+
+        const purchase = purchaseRows[0];
+
+        // Only pending purchase can be approved/rejected
+        if (purchase.status !== "PENDING") {
+            await connection.rollback();
+
+            return res.status(400).json({
+                success: false,
+                message: `This purchase is already ${purchase.status}.`
+            });
+        }
+
+        // Check user exists
+        const [userRows] = await connection.execute(
+            `SELECT id FROM users WHERE id = ? LIMIT 1`,
+            [purchase.user_id]
+        );
+
+        if (userRows.length === 0) {
+            await connection.rollback();
+
+            return res.status(404).json({
+                success: false,
+                message: "User not found."
+            });
+        }
+
+        // Update course purchase status
+        await connection.execute(
+            `UPDATE course_purchase
+             SET status = ?
+             WHERE id = ?`,
+            [status, id]
+        );
+
+        // If approved, update joining_date
+        if (status === "APPROVE") {
+
+            if (joining_date) {
+                // Admin provided joining date
+                await connection.execute(
+                    `UPDATE users
+                     SET joining_date = ?
+                     WHERE id = ?`,
+                    [joining_date, purchase.user_id]
+                );
+
+            } else {
+                // Admin did not provide joining date
+                // Set current date and time
+                await connection.execute(
+                    `UPDATE users
+                     SET joining_date = NOW()
+                     WHERE id = ?`,
+                    [purchase.user_id]
+                );
+            }
+        }
+
+        // If REJECT:
+        // Do not update users.joining_date
+
+        await connection.commit();
+
+        // Fetch updated details
+        const [updatedRows] = await db.execute(
+            `SELECT
+                cp.id AS course_purchase_id,
+                cp.user_id,
+                cp.course_id,
+                cp.status,
+                cp.updated_at,
+
+                u.name AS user_name,
+                u.email AS user_email,
+                u.joining_date,
+
+                c.title AS course_title
+
+             FROM course_purchase cp
+
+             INNER JOIN users u
+                ON u.id = cp.user_id
+
+             INNER JOIN course c
+                ON c.id = cp.course_id
+
+             WHERE cp.id = ?`,
+            [id]
+        );
+
+        return res.status(200).json({
+            success: true,
+            message: status === "APPROVE"
+                ? "Course purchase approved successfully."
+                : "Course purchase rejected successfully.",
+            data: updatedRows[0]
+        });
+
+    } catch (error) {
+
+        if (connection) {
+            await connection.rollback();
+        }
+
+        console.error("Update Course Purchase Status Error:", error);
+
+        return res.status(500).json({
+            success: false,
+            message: "Course purchase status update failed."
+        });
+
+    } finally {
+        if (connection) {
+            connection.release();
+        }
     }
 };

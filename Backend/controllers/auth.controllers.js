@@ -435,7 +435,8 @@ export const login = async (req, res) => {
                 otp_verify,
                 image_url,
                 role,
-                is_deactive
+                is_deactive,
+                joining_date
              FROM users
              WHERE phone = ?
              LIMIT 1`,
@@ -747,6 +748,56 @@ export const updateMyProfile = async (req, res) => {
 };
 
 
+
+// assign shift and stages
+
+
+
+export const assignUserShiftStages = async (req, res) => {
+    try {
+
+        const userId = req.user.id;
+
+        const { shift_id, stages_id } = req.body;
+
+
+        if (!shift_id && !stages_id) {
+            return res.status(400).json({
+                success: false,
+                message: "Please provide at least one field to update."
+            });
+        }
+
+        await db.execute(
+            `UPDATE users SET shift_id=?, stages_id=?  WHERE id = ?`,
+            [shift_id || null, stages_id || null, userId]
+        );
+
+        const [updatedUser] = await db.execute(
+            `SELECT id, name, email, phone, role, image_url, shift_id, stages_id
+             FROM users WHERE id = ?`,
+            [userId]
+        );
+
+        return res.status(200).json({
+            success: true,
+            message: "shift and stages assign successfully.",
+            data: updatedUser[0]
+        });
+
+    } catch (error) {
+
+        console.error("Update Profile Error:", error);
+
+        return res.status(500).json({
+            success: false,
+            message: "Profile update failed."
+        });
+    }
+};
+
+
+
 export const changePassword = async (req, res) => {
     try {
 
@@ -1016,6 +1067,95 @@ export const logoutUser = async (req, res) => {
         return res.status(500).json({
             success: false,
             message: "Logout failed."
+        });
+    }
+};
+
+
+
+// ypdate user joining date 
+
+
+
+// ========================================
+// UPDATE USER JOINING DATE
+// ADMIN ONLY
+// ========================================
+
+export const updateUserJoiningDate = async (req, res) => {
+    try {
+        const { user_id } = req.params;
+        const { joining_date } = req.body;
+
+        // Validate user ID
+        if (
+            !user_id ||
+            !Number.isInteger(Number(user_id)) ||
+            Number(user_id) <= 0
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Valid user ID is required."
+            });
+        }
+
+        // Validate joining date
+        if (!joining_date || isNaN(Date.parse(joining_date))) {
+            return res.status(400).json({
+                success: false,
+                message: "Valid joining date is required."
+            });
+        }
+
+        // Check user exists
+        const [users] = await db.execute(
+            `SELECT id, name, email, joining_date
+             FROM users
+             WHERE id = ?
+             LIMIT 1`,
+            [user_id]
+        );
+
+        if (users.length === 0) {
+            return res.status(404).json({
+                success: false,
+                message: "User not found."
+            });
+        }
+
+        // Update joining date
+        await db.execute(
+            `UPDATE users
+             SET joining_date = ?
+             WHERE id = ?`,
+            [joining_date, user_id]
+        );
+
+        // Fetch updated user
+        const [updatedUser] = await db.execute(
+            `SELECT
+                id,
+                name,
+                email,
+                joining_date
+             FROM users
+             WHERE id = ?`,
+            [user_id]
+        );
+
+        return res.status(200).json({
+            success: true,
+            message: "User joining date updated successfully.",
+            data: updatedUser[0]
+        });
+
+    } catch (error) {
+
+        console.error("Update User Joining Date Error:", error);
+
+        return res.status(500).json({
+            success: false,
+            message: "User joining date update failed."
         });
     }
 };

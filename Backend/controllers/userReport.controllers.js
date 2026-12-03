@@ -4,11 +4,11 @@ import db from "../configs/db.js";
 // COMMON DAILY REPORT FUNCTION
 // ========================================
 
-const getDailyReport = async (userId, date) => {
+const getDailyReport = async (userId, date, role) => {
 
     // 1. USER DETAILS
     const [users] = await db.query(
-        `SELECT id, name, email, role, created_at
+        `SELECT id, name, email, role, joining_date
          FROM users
          WHERE id = ?`,
         [userId]
@@ -118,39 +118,39 @@ const getDailyReport = async (userId, date) => {
 
     const [courses] = await db.query(
         `SELECT
-            cp.id AS purchase_id,
-            cp.course_id,
-            cp.created_at AS purchase_date,
-            c.title,
-            c.description,
-            c.image_url
+        cp.id AS purchase_id,
+        cp.course_id,
+        cp.created_at AS purchase_date,
+        c.title,
+        c.description,
+        c.image_url
 
-         FROM course_purchase cp
+     FROM course_purchase cp
 
-         LEFT JOIN course c
-            ON c.id = cp.course_id
+     LEFT JOIN course c
+        ON c.id = cp.course_id
 
-         WHERE cp.user_id = ?
-         AND DATE(cp.created_at) = ?
+     WHERE cp.user_id = ?
+     AND DATE(cp.created_at) = ?
+     ${role === "user" ? "AND cp.status = 'APPROVE'" : ""}
 
-         ORDER BY cp.created_at DESC`,
+     ORDER BY cp.created_at DESC`,
         [userId, date]
     );
-
     // 6. QUESTION / ANSWER DETAILS
 
     const [answers] = await db.query(
         `SELECT
-            a.id AS answer_id,
-            a.question_id,
-            q.question,
-            q.options,
+a.id AS answer_id,
+    a.question_id,
+    q.question,
+    q.options,
 
-            a.user_answer,
+    a.user_answer,
 
-            q.answer AS correct_answer,
+    q.answer AS correct_answer,
 
-            a.question_answer AS is_correct,
+        a.question_answer AS is_correct,
 
             a.created_at AS answered_at
 
@@ -160,9 +160,9 @@ const getDailyReport = async (userId, date) => {
             ON q.id = a.question_id
 
          WHERE a.user_id = ?
-         AND DATE(a.created_at) = ?
+    AND DATE(a.created_at) = ?
 
-         ORDER BY a.created_at DESC`,
+        ORDER BY a.created_at DESC`,
         [userId, date]
     );
 
@@ -315,7 +315,8 @@ export const getMyDailyReport = async (req, res) => {
 
         const report = await getDailyReport(
             userId,
-            date
+            date,
+            "user"
         );
 
         if (!report) {
@@ -370,7 +371,7 @@ export const getAdminDailyReport = async (req, res) => {
         if (userId) {
 
             const [result] = await db.query(
-                `SELECT id FROM users WHERE id = ?`,
+                `SELECT id FROM users WHERE id = ? `,
                 [userId]
             );
 
@@ -380,7 +381,7 @@ export const getAdminDailyReport = async (req, res) => {
 
             const [result] = await db.query(
                 `SELECT id FROM users
-                 WHERE role IN ('USER', 'EMPLOYEES')
+                 WHERE role IN('USER', 'EMPLOYEES')
                  ORDER BY id DESC`
             );
 
@@ -389,7 +390,7 @@ export const getAdminDailyReport = async (req, res) => {
 
         const reports = await Promise.all(
             users.map(user =>
-                getDailyReport(user.id, date)
+                getDailyReport(user.id, date, "admin")
             )
         );
 

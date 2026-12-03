@@ -5,11 +5,13 @@ import {
     getAllPurchaseCourses,
     getPurchaseCourseByUser,
     updatePurchaseCourse,
-    deletePurchaseCourse
+    deletePurchaseCourse,
+    updateCoursePurchaseStatus
 } from "../controllers/coursePurchase.controllers.js";
 
 import requiredAuth from "../middlewares/auth.js";
 import { authorization } from "../middlewares/authorization.js";
+
 
 const coursePurchase = express.Router();
 
@@ -67,6 +69,15 @@ coursePurchase.delete(
     requiredAuth,
     authorization,
     deletePurchaseCourse
+);
+
+
+// Approve / Reject course purchase
+coursePurchase.patch(
+    "/update-status/:id",
+    requiredAuth,
+    authorization,
+    updateCoursePurchaseStatus
 );
 
 export default coursePurchase;

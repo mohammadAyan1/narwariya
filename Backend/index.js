@@ -18,6 +18,17 @@ import breakRoutes from "./routes/break.routes.js";
 import userReportRoutes from "./routes/userReport.routes.js";
 import googleLinkRoutes from "./routes/googleLink.routes.js";
 import googleFormResultRoutes from "./routes/googleFormResult.routes.js";
+import queryRoutes from "./routes/query.routes.js";
+import aiSearchObservationRoutes from "./routes/aiSearchObservation.routes.js";
+
+
+import stageRoutes from "./routes/stage.routes.js";
+import shiftRoutes from "./routes/shift.routes.js";
+import meetLinkAttendanceRoutes from "./routes/meetLinkAttendance.routes.js";
+import videoLinkAttendanceRoutes from "./routes/videoLinkAttendance.routes.js";
+
+
+
 const app = express();
 
 const PORT = process.env.PORT || 3000;
@@ -74,6 +85,31 @@ app.use(
     "/api/google_form_result",
     googleFormResultRoutes
 );
+
+
+////// NEW
+app.use("/api/query", queryRoutes);
+app.use(
+    "/api/ai-search-observations",
+    aiSearchObservationRoutes
+);
+app.use("/api/stages", stageRoutes);
+app.use("/api/shifts", shiftRoutes);
+
+
+
+app.use(
+    "/api/meet-link-attendance",
+    meetLinkAttendanceRoutes
+);
+
+app.use(
+    "/api/video-link-attendance",
+    videoLinkAttendanceRoutes
+);
+
+
+
 
 // ========================================
 // ERROR HANDLER
@@ -176,7 +212,7 @@ async function startServer() {
 `);
 
 
-        await addColumn("user_sessions", "remark", "VARCHAR(30)");
+
 
 
 
@@ -370,12 +406,191 @@ async function startServer() {
             REFERENCES users(id)
             ON DELETE SET NULL
     ) ENGINE=InnoDB;
-`);
+        `);
 
 
 
+        // create query table 
+        await db.query(`
+    CREATE TABLE IF NOT EXISTS query (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        user_id INT ,
+        employee_id VARCHAR(50),
+        assignment_id VARCHAR(50),
+        assigned_category VARCHAR(50),
+        subcategory VARCHAR(50),
+        search_target_region VARCHAR(50),
+        ai_platform VARCHAR(50),
+        query TEXT,
+        status ENUM(
+        'PENDING',
+        'ASSIGNED',
+        'STARTED',
+        'CONTINUE',
+        'SUBMITTED',
+        'COMPLETED'
+        ) NOT NULL DEFAULT 'PENDING',
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            ON UPDATE CURRENT_TIMESTAMP,
 
+        
+        FOREIGN KEY (user_id)
+            REFERENCES users(id)
+            ON DELETE CASCADE
+    ) ENGINE=InnoDB;
+        `);
+
+        // query answer table 
+        await db.query(`
+   CREATE TABLE ai_search_observations (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+
+    user_id INT NOT NULL,
+    query_id INT NOT NULL,
+
+    -- SECTION B: Search Execution
+    exact_search_query TEXT NOT NULL,
+    response_language VARCHAR(50) NOT NULL,
+    observation_date DATE NOT NULL,
+    observation_time TIME NOT NULL,
+    search_session VARCHAR(100) NULL,
+    ai_answer_format VARCHAR(100) NULL,
+
+    -- SECTION C: AI Recommendations
+    recommendations_provided BOOLEAN NOT NULL DEFAULT FALSE,
+    ai_answer_summary TEXT NOT NULL,
+
+    -- SECTION D: Citations, Verification & Evidence
+    cited_sources VARCHAR(30) DEFAULT 'NOT_CHECKED',
+    factual_accuracy_check VARCHAR(30) DEFAULT 'NOT_CHECKED',
+    source_verification_notes TEXT NULL,
+    competitor_other_brand_mentions TEXT NULL,
+    additional_observations TEXT NULL,
+    evidence_screenshot_url TEXT NULL,
+
+    -- Confirmation Checkbox
+    observation_confirmed BOOLEAN NOT NULL DEFAULT FALSE,
+
+
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        ON UPDATE CURRENT_TIMESTAMP,
+
+        FOREIGN KEY (user_id)
+            REFERENCES users(id)
+            ON DELETE CASCADE,
+
+        FOREIGN KEY (query_id)
+            REFERENCES query(id)
+            ON DELETE CASCADE
+    
+);
+        `);
+
+
+        // Stage table 
+        await db.execute(`
+            CREATE TABLE stages (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+
+    stage_name VARCHAR(150) NOT NULL UNIQUE,
+    description TEXT NULL,
+
+    status ENUM('ACTIVE', 'INACTIVE') DEFAULT 'ACTIVE',
+
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        ON UPDATE CURRENT_TIMESTAMP
+);
+            `)
+
+        // shift table 
+
+        await db.execute(`
+            
+            CREATE TABLE shifts (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+
+    shift_name VARCHAR(150) NOT NULL UNIQUE,
+
+    start_time TIME NOT NULL,
+    end_time TIME NOT NULL,
+
+    description TEXT NULL,
+
+    status ENUM('ACTIVE', 'INACTIVE') DEFAULT 'ACTIVE',
+
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        ON UPDATE CURRENT_TIMESTAMP
+);
+
+            `);
+
+
+        await db.execute(`
+            
+            CREATE TABLE meet_link_attendance (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+
+    user_id INT NOT NULL,
+    meet_link_id INT NOT NULL,
+
+    action ENUM('IN', 'OUT') NOT NULL,
+
+    click_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+
+
+    FOREIGN KEY (user_id)
+        REFERENCES users(id)
+        ON DELETE CASCADE,
+
+    FOREIGN KEY (meet_link_id)
+        REFERENCES meet_link(id)
+        ON DELETE CASCADE
+
+) ENGINE=InnoDB;
+            `);
+
+        await db.execute(`
+                
+            CREATE TABLE video_link_attendance (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+
+    user_id INT NOT NULL,
+    video_link_id INT NOT NULL,
+
+    action ENUM('IN', 'OUT') NOT NULL,
+
+    click_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+
+
+    FOREIGN KEY (user_id)
+        REFERENCES users(id)
+        ON DELETE CASCADE,
+
+    FOREIGN KEY (video_link_id)
+        REFERENCES video_link(id)
+        ON DELETE CASCADE
+
+) ENGINE=InnoDB;    
+                `)
+
+
+
+        // ADD COLUMN
+
+        await addColumn("user_sessions", "remark", "VARCHAR(30)");
         await addColumn("users_log", "reamrk", "VARCHAR(100)")
+        await addColumn("course_purchase", "status", "ENUM('PENDING','APPROVE','REJECT') DEFAULT 'PENDING'")
+        await addColumn("users", "joining_date", "DATETIME")
+        await addColumn("users", "shift_id", "INT")
+        await addColumn("users", "stages_id", "INT")
 
         const connection = await db.getConnection();
 

@@ -12,7 +12,9 @@ import {
     updateUserStatus,
     bulkRegisterUsers,
     getAllUsers,
-    logoutUser
+    logoutUser,
+    updateUserJoiningDate,
+    assignUserShiftStages
 } from "../controllers/auth.controllers.js";
 
 import requiredAuth from "../middlewares/auth.js";
@@ -79,6 +81,16 @@ authRoutes.get(
     userLoginLog
 );
 
+
+// Assign shift and stages
+authRoutes.put(
+    "/assign-shift-stages",
+    requiredAuth,
+    authorization,
+    assignUserShiftStages
+);
+
+
 // Change user role
 authRoutes.put(
     "/change-role/:id",
@@ -99,6 +111,18 @@ authRoutes.put(
 
 // get all user
 authRoutes.get("/get-all", getAllUsers);
+
+
+
+
+// Update user joining date
+authRoutes.patch(
+    "/update-joining-date/:user_id",
+    requiredAuth,
+    authorization,
+    updateUserJoiningDate
+);
+
 
 
 export default authRoutes;
