@@ -61,7 +61,6 @@ app.use(
 // API
 app.use("/api/auth", authRoutes)//
 app.use("/api/meet_link", meetLinkRoutes)//
-app.use("/api/google_link", googleLinkRoutes)//
 app.use("/api/meet_link_log", meetLogRoutes)//
 app.use("/api/course", coursesRoutes)//
 app.use("/api/course_purchase", coursePurchase)//
@@ -70,10 +69,7 @@ app.use("/api/question", questionRoutes)//
 app.use("/api/answer", answerRoutes)//
 app.use("/api/break", breakRoutes);//
 app.use("/api/report", userReportRoutes);//
-
-
-
-
+app.use("/api/google_link", googleLinkRoutes)//
 app.use(
     "/api/google_form_result",
     googleFormResultRoutes
