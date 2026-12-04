@@ -861,7 +861,15 @@ export const employeeLogin = async (req, res) => {
                 phone: user.phone,
                 role: user.role,
                 otp_verify: Boolean(Number(user.otp_verify)),
-                image_url: user.image_url
+                image_url: user.image_url,
+                shift_id: user.shift_id,
+                shift_name: user.shift_name,
+                start_time: user.start_time,
+                shift_status: user.shift_status,
+                end_time: user.end_time,
+                stage_name: user.stage_name,
+                stage_description: user.stage_description
+
             },
             token
         });
