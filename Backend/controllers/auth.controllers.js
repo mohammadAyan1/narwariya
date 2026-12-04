@@ -459,23 +459,63 @@ export const login = async (req, res) => {
 
 
         // 4. Find user by phone
+        // const [existingUsers] = await db.execute(
+        //     `SELECT
+        //         id,
+        //         name,
+        //         email,
+        //         phone,
+        //         password,
+        //         otp_verify,
+        //         image_url,
+        //         role,
+        //         is_deactive,
+        //         joining_date
+        //      FROM users
+        //      WHERE phone = ?
+        //      LIMIT 1`,
+        //     [normalizedPhone]
+        // );
+
+
+
         const [existingUsers] = await db.execute(
             `SELECT
-                id,
-                name,
-                email,
-                phone,
-                password,
-                otp_verify,
-                image_url,
-                role,
-                is_deactive,
-                joining_date
-             FROM users
-             WHERE phone = ?
-             LIMIT 1`,
+        u.id,
+        u.name,
+        u.email,
+        u.phone,
+        u.password,
+        u.otp_verify,
+        u.image_url,
+        u.role,
+        u.is_deactive,
+        u.joining_date,
+
+        s.id AS shift_id,
+        s.shift_name,
+        s.start_time AS shift_start_time,
+        s.end_time AS shift_end_time,
+        s.status AS shift_status,
+
+        st.id AS stages_id,
+        st.stage_name,
+        st.description AS stage_description
+
+    FROM users u
+
+    LEFT JOIN shifts s
+        ON u.shift_id = s.id
+
+    LEFT JOIN stages st
+        ON u.stages_id = st.id
+
+    WHERE u.phone = ?
+    LIMIT 1`,
             [normalizedPhone]
         );
+
+
 
         // 5. Check user exists
         if (existingUsers.length === 0) {
@@ -581,7 +621,16 @@ export const login = async (req, res) => {
                 phone: user.phone,
                 role: user.role,
                 otp_verify: Boolean(Number(user.otp_verify)),
-                image_url: user.image_url
+                image_url: user.image_url,
+                shift_id: user.shift_id,
+                shift_name: user.shift_name,
+                start_time: user.start_time,
+                shift_status: user.shift_status,
+                end_time: user.end_time,
+                stages_id: user.stages_id,
+                stage_name: user.stage_name,
+                stage_description: user.stage_description
+
             },
 
             token
@@ -867,6 +916,7 @@ export const employeeLogin = async (req, res) => {
                 start_time: user.start_time,
                 shift_status: user.shift_status,
                 end_time: user.end_time,
+                stages_id: user.stages_id,
                 stage_name: user.stage_name,
                 stage_description: user.stage_description
 
