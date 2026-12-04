@@ -79,7 +79,6 @@ app.use("/api/video_link", videoLInkRoutes)//
 app.use("/api/question", questionRoutes)//
 app.use("/api/answer", answerRoutes)//
 app.use("/api/break", breakRoutes);//
-app.use("/api/report", userReportRoutes);//
 app.use("/api/google_link", googleLinkRoutes)//
 app.use(
     "/api/google_form_result",
@@ -88,6 +87,7 @@ app.use(
 
 
 ////// NEW
+app.use("/api/report", userReportRoutes);//
 app.use("/api/query", queryRoutes);
 app.use(
     "/api/ai-search-observations",

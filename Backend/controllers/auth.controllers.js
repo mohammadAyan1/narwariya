@@ -1068,9 +1068,9 @@ export const updateMyProfile = async (req, res) => {
 export const assignUserShiftStages = async (req, res) => {
     try {
 
-        const userId = req.user.id;
+        // const userId = req.user.id;
 
-        const { shift_id, stages_id } = req.body;
+        const { shift_id, stages_id, userId } = req.body;
 
 
         if (!shift_id && !stages_id) {
