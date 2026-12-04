@@ -27,7 +27,7 @@ import shiftRoutes from "./routes/shift.routes.js";
 import meetLinkAttendanceRoutes from "./routes/meetLinkAttendance.routes.js";
 import videoLinkAttendanceRoutes from "./routes/videoLinkAttendance.routes.js";
 
-
+import attendanceRoutes from "./routes/attendance.routes.js";
 
 const app = express();
 
@@ -96,8 +96,6 @@ app.use(
 app.use("/api/stages", stageRoutes);
 app.use("/api/shifts", shiftRoutes);
 
-
-
 app.use(
     "/api/meet-link-attendance",
     meetLinkAttendanceRoutes
@@ -107,6 +105,9 @@ app.use(
     "/api/video-link-attendance",
     videoLinkAttendanceRoutes
 );
+
+
+app.use("/api/attendance", attendanceRoutes);
 
 
 
@@ -373,7 +374,7 @@ async function startServer() {
 
 
 
-
+        // google form result
         await db.query(`
     CREATE TABLE IF NOT EXISTS google_form_result (
         id INT AUTO_INCREMENT PRIMARY KEY,
@@ -443,7 +444,7 @@ async function startServer() {
 
         // query answer table 
         await db.query(`
-   CREATE TABLE ai_search_observations (
+   CREATE TABLE IF NOT EXISTS ai_search_observations (
     id INT AUTO_INCREMENT PRIMARY KEY,
 
     user_id INT NOT NULL,
@@ -491,7 +492,7 @@ async function startServer() {
 
         // Stage table 
         await db.execute(`
-            CREATE TABLE stages (
+            CREATE TABLE IF NOT EXISTS stages (
     id INT AUTO_INCREMENT PRIMARY KEY,
 
     stage_name VARCHAR(150) NOT NULL UNIQUE,
@@ -506,10 +507,9 @@ async function startServer() {
             `)
 
         // shift table 
-
         await db.execute(`
             
-            CREATE TABLE shifts (
+            CREATE TABLE IF NOT EXISTS shifts (
     id INT AUTO_INCREMENT PRIMARY KEY,
 
     shift_name VARCHAR(150) NOT NULL UNIQUE,
@@ -529,9 +529,12 @@ async function startServer() {
             `);
 
 
+
+
+        // meet link attendace
         await db.execute(`
             
-            CREATE TABLE meet_link_attendance (
+            CREATE TABLE IF NOT EXISTS meet_link_attendance (
     id INT AUTO_INCREMENT PRIMARY KEY,
 
     user_id INT NOT NULL,
@@ -555,9 +558,12 @@ async function startServer() {
 ) ENGINE=InnoDB;
             `);
 
+
+
+        // vedio link attendace
         await db.execute(`
                 
-            CREATE TABLE video_link_attendance (
+            CREATE TABLE IF NOT EXISTS video_link_attendance (
     id INT AUTO_INCREMENT PRIMARY KEY,
 
     user_id INT NOT NULL,
@@ -580,6 +586,133 @@ async function startServer() {
 
 ) ENGINE=InnoDB;    
                 `)
+
+
+
+        // employee attendance
+        await db.execute(`
+            CREATE TABLE IF NOT EXISTS employee_attendance (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+
+    user_id INT NOT NULL,
+
+    attendance_date DATE NOT NULL,
+
+    status ENUM(
+        'PRESENT',
+        'ABSENT',
+        'HALF_DAY',
+        'LEAVE',
+        'HOLIDAY'
+    ) NOT NULL,
+
+    remark TEXT NULL,
+
+    marked_by INT NULL,
+
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        ON UPDATE CURRENT_TIMESTAMP,
+
+    UNIQUE KEY unique_user_attendance (
+        user_id,
+        attendance_date
+    ),
+
+    FOREIGN KEY (user_id)
+        REFERENCES users(id)
+        ON DELETE CASCADE,
+
+    FOREIGN KEY (marked_by)
+        REFERENCES users(id)
+        ON DELETE SET NULL
+
+) ENGINE=InnoDB;
+            
+            `);
+
+
+
+        // holiday table
+        await db.execute(`
+            CREATE TABLE IF NOT EXISTS holidays (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+
+    holiday_name VARCHAR(150) NOT NULL,
+
+    holiday_date DATE NOT NULL UNIQUE,
+
+    description TEXT NULL,
+
+    created_by INT NULL,
+
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        ON UPDATE CURRENT_TIMESTAMP,
+
+    FOREIGN KEY (created_by)
+        REFERENCES users(id)
+        ON DELETE SET NULL
+
+) ENGINE=InnoDB;
+            
+            `);
+
+
+
+        // leave and half day request table
+        await db.execute(`
+           CREATE TABLE IF NOT EXISTS attendance_requests (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+
+    user_id INT NOT NULL,
+
+    request_type ENUM(
+        'LEAVE',
+        'HALF_DAY'
+    ) NOT NULL,
+
+    from_date DATE NOT NULL,
+
+    to_date DATE NOT NULL,
+
+    reason TEXT NOT NULL,
+
+    status ENUM(
+        'PENDING',
+        'APPROVED',
+        'REJECTED'
+    ) DEFAULT 'PENDING',
+
+    admin_remark TEXT NULL,
+
+    reviewed_by INT NULL,
+
+    reviewed_at DATETIME NULL,
+
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        ON UPDATE CURRENT_TIMESTAMP,
+
+    FOREIGN KEY (user_id)
+        REFERENCES users(id)
+        ON DELETE CASCADE,
+
+    FOREIGN KEY (reviewed_by)
+        REFERENCES users(id)
+        ON DELETE SET NULL,
+
+    INDEX idx_attendance_request_user (user_id),
+
+    INDEX idx_attendance_request_status (status)
+
+) ENGINE=InnoDB;     
+                `)
+
+
 
 
 

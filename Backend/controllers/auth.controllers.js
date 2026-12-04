@@ -8,6 +8,40 @@ import jwt from "jsonwebtoken";
 
 
 
+const isWithinAssignedShift = (startTime, endTime) => {
+    const now = new Date();
+
+    const indiaTime = new Date(
+        now.toLocaleString("en-US", {
+            timeZone: "Asia/Kolkata"
+        })
+    );
+
+    const currentMinutes =
+        indiaTime.getHours() * 60 + indiaTime.getMinutes();
+
+    const [startHour, startMinute] = startTime.split(":").map(Number);
+    const [endHour, endMinute] = endTime.split(":").map(Number);
+
+    const startMinutes = startHour * 60 + startMinute;
+    const endMinutes = endHour * 60 + endMinute;
+
+    // Normal shift
+    if (startMinutes < endMinutes) {
+        return (
+            currentMinutes >= startMinutes &&
+            currentMinutes <= endMinutes
+        );
+    }
+
+    // Overnight shift (e.g. 10 PM to 6 AM)
+    return (
+        currentMinutes >= startMinutes ||
+        currentMinutes <= endMinutes
+    );
+};
+
+
 export const registerUser = async (req, res) => {
     try {
         const { name, phone, email, password } = req.body;
@@ -556,6 +590,284 @@ export const login = async (req, res) => {
     } catch (error) {
 
         // Rollback transaction
+        await safeRollback(connection);
+
+        console.error("Login Error:", error);
+
+        return res.status(500).json({
+            success: false,
+            message: "Login failed. Please try again."
+        });
+
+    } finally {
+        releaseConnection(connection);
+    }
+};
+
+// Eployee login
+export const employeeLogin = async (req, res) => {
+    let connection;
+
+    try {
+        const { phone, password } = req.body;
+
+        // 1. Validate required fields
+        if (!phone || !password) {
+            return res.status(400).json({
+                success: false,
+                message: "Phone and password are required."
+            });
+        }
+
+        if (
+            typeof password !== "string" ||
+            typeof phone !== "string"
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid phone or password format."
+            });
+        }
+
+        const normalizedPhone = phone.trim();
+
+        // 2. Validate phone number
+        if (!/^\d{10}$/.test(normalizedPhone)) {
+            return res.status(400).json({
+                success: false,
+                message: "Please enter a valid 10-digit phone number."
+            });
+        }
+
+        // 3. Check JWT secret
+        if (!process.env.JWT_SECRET) {
+            return res.status(500).json({
+                success: false,
+                message: "Server configuration error."
+            });
+        }
+
+        // 4. Check weekend restriction (Saturday & Sunday)
+        const currentDay = new Date().toLocaleDateString("en-US", {
+            weekday: "long",
+            timeZone: "Asia/Kolkata"
+        });
+
+        if (currentDay === "Saturday" || currentDay === "Sunday") {
+            return res.status(403).json({
+                success: false,
+                message: `Login is not allowed on ${currentDay}. Please login from Monday to Friday.`,
+                restricted_day: currentDay
+            });
+        }
+
+        // 5. Find user by phone
+        // const [existingUsers] = await db.execute(
+        //     `SELECT
+        //         id,
+        //         name,
+        //         email,
+        //         phone,
+        //         password,
+        //         otp_verify,
+        //         image_url,
+        //         role,
+        //         is_deactive,
+        //         joining_date
+        //      FROM users
+        //      WHERE phone = ?
+        //      LIMIT 1`,
+        //     [normalizedPhone]
+        // );
+
+
+
+        const [existingUsers] = await db.execute(
+            `SELECT
+        u.id,
+        u.name,
+        u.email,
+        u.phone,
+        u.password,
+        u.otp_verify,
+        u.image_url,
+        u.role,
+        u.is_deactive,
+        u.joining_date,
+
+        s.id AS shift_id,
+        s.shift_name,
+        s.start_time AS shift_start_time,
+        s.end_time AS shift_end_time,
+        s.status AS shift_status,
+
+        st.id AS stages_id,
+        st.stage_name,
+        st.description AS stage_description
+
+    FROM users u
+
+    LEFT JOIN shifts s
+        ON u.shift_id = s.id
+
+    LEFT JOIN stages st
+        ON u.stages_id = st.id
+
+    WHERE u.phone = ?
+    LIMIT 1`,
+            [normalizedPhone]
+        );
+
+        // 6. Check user exists
+        if (existingUsers.length === 0) {
+            return res.status(404).json({
+                success: false,
+                message: "User not found. Please check your phone number."
+            });
+        }
+
+        const user = existingUsers[0];
+
+
+
+
+        // Check user assigned shift
+        if (!user.shift_id) {
+            return res.status(403).json({
+                success: false,
+                message: "No shift assigned to your account. Please contact admin."
+            });
+        }
+
+        // Check shift active or not
+        if (user.shift_status !== "ACTIVE") {
+            return res.status(403).json({
+                success: false,
+                message: "Your assigned shift is currently inactive."
+            });
+        }
+
+        // Check shift timing
+        const isValidShift = isWithinAssignedShift(
+            user.shift_start_time,
+            user.shift_end_time
+        );
+
+        if (!isValidShift) {
+            return res.status(403).json({
+                success: false,
+                message: "You cannot login outside your assigned shift timing.",
+
+                shift: {
+                    shift_name: user.shift_name,
+                    start_time: user.shift_start_time,
+                    end_time: user.shift_end_time
+                }
+            });
+        }
+
+
+        // 7. Check account deactivation
+        if (Number(user.is_deactive) === 1) {
+            return res.status(403).json({
+                success: false,
+                message: "Your account has been deactivated by admin."
+            });
+        }
+
+        // 8. Check password
+        const isPasswordValid = await bcrypt.compare(
+            password,
+            user.password
+        );
+
+        if (!isPasswordValid) {
+            return res.status(401).json({
+                success: false,
+                message: "Invalid phone number or password."
+            });
+        }
+
+        // 9. Check OTP verification
+        if (Number(user.otp_verify) !== 1) {
+            return res.status(403).json({
+                success: false,
+                message: "Please verify your phone number first.",
+                otp_verify: false,
+                phone: user.phone
+            });
+        }
+
+        // 10. Generate JWT token
+        const token = jwt.sign(
+            {
+                id: user.id,
+                phone: user.phone
+            },
+            process.env.JWT_SECRET,
+            {
+                expiresIn: process.env.JWT_EXPIRES_IN || "30d"
+            }
+        );
+
+        // 11. Start database transaction
+        connection = await getHealthyConnection();
+
+        await connection.beginTransaction();
+
+        // 12. Update user token
+        await connection.execute(
+            `UPDATE users SET token = ? WHERE id = ?`,
+            [token, user.id]
+        );
+
+        // 13. Save login history
+        await connection.execute(
+            `INSERT INTO users_log (user_id) VALUES (?)`,
+            [user.id]
+        );
+
+        // 14. Create user session
+        await connection.execute(
+            `INSERT INTO user_sessions (user_id) VALUES (?)`,
+            [user.id]
+        );
+
+        // 15. Commit transaction
+        await connection.commit();
+
+        // 16. Cookie configuration
+        const isProduction = process.env.NODE_ENV === "production";
+
+        const cookieOptions = {
+            httpOnly: true,
+            secure: isProduction,
+            sameSite: isProduction ? "none" : "lax",
+            maxAge: 30 * 24 * 60 * 60 * 1000,
+            path: "/"
+        };
+
+        // 17. Set HTTP-only cookie
+        res.cookie("token", token, cookieOptions);
+
+        // 18. Login successful
+        return res.status(200).json({
+            success: true,
+            message: "Login successful.",
+            user: {
+                id: user.id,
+                name: user.name,
+                email: user.email,
+                phone: user.phone,
+                role: user.role,
+                otp_verify: Boolean(Number(user.otp_verify)),
+                image_url: user.image_url
+            },
+            token
+        });
+
+    } catch (error) {
+
         await safeRollback(connection);
 
         console.error("Login Error:", error);

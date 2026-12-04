@@ -14,7 +14,8 @@ import {
     getAllUsers,
     logoutUser,
     updateUserJoiningDate,
-    assignUserShiftStages
+    assignUserShiftStages,
+    employeeLogin
 } from "../controllers/auth.controllers.js";
 
 import requiredAuth from "../middlewares/auth.js";
@@ -33,6 +34,16 @@ authRoutes.post(
     upload.array("files", 1),
     registerUser
 );
+
+
+// employee login
+
+authRoutes.post(
+    "/employee-login",
+    employeeLogin
+);
+
+
 
 // bulk user data insert by admin 
 authRoutes.post("/bulk-register", requiredAuth, authorization, bulkRegisterUsers);
