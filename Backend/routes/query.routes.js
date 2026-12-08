@@ -41,6 +41,17 @@ const queryRoutes = express.Router();
 
 
 
+// ========================================
+// ADMIN GET QUERY HISTORY
+// ========================================
+queryRoutes.get(
+    "/status-history",
+    requiredAuth,
+    authorization,
+    getQueryStatusHistory
+);
+
+
 
 // ========================================
 // USER ROUTES
@@ -164,15 +175,6 @@ queryRoutes.delete(
 );
 
 
-// ========================================
-// ADMIN GET QUERY HISTORY
-// ========================================
-queryRoutes.get(
-    "/status-history",
-    requiredAuth,
-    authorization,
-    getQueryStatusHistory
-);
 
 
 
