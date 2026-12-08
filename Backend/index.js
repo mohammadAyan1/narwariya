@@ -688,29 +688,28 @@ async function startServer() {
 ) ENGINE=InnoDB;     
         `)
 
-
+        // query status history
         await db.execute(`
-            CREATE TABLE IS NOT EXISTS query_status_history(
-            id INT AUTO_INCREMENT PRIMARY KEY,
-            query_id INT NOT NULL,
-            user_id INT NOT NULL,
-            status VARCHAR(50) NOT NULL,
+    CREATE TABLE IF NOT EXISTS query_status_history (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        query_id INT NOT NULL,
+        user_id INT NOT NULL,
+        status VARCHAR(50) NOT NULL,
 
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-                ON UPDATE CURRENT_TIMESTAMP,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
 
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            ON UPDATE CURRENT_TIMESTAMP,
 
-            FOREIGN KEY (user_id)
-                REFERENCES users(id)
-                ON DELETE CASCADE,
+        FOREIGN KEY (user_id)
+            REFERENCES users(id)
+            ON DELETE CASCADE,
 
-            FOREIGN KEY (query_id)
-                REFERENCES query(id)
-                ON DELETE CASCADE
-
-        );`)
-
+        FOREIGN KEY (query_id)
+            REFERENCES query(id)
+            ON DELETE CASCADE
+    );
+`);
 
         // ADD COLUMN
 
