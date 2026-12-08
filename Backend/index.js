@@ -153,19 +153,6 @@ async function startServer() {
             "SELECT DATABASE() AS database_name"
         );
 
-        // console.log("CONNECTED DATABASE:", dbInfo[0].database_name);
-
-
-        // const [usersInfo] = await db.query(
-        //     "SHOW CREATE TABLE users"
-        // );
-
-        // console.log(
-        //     "USERS TABLE:",
-        //     usersInfo[0]["Create Table"]
-        // );
-
-
         // user table
         await db.query(`
             CREATE TABLE IF NOT EXISTS users (
@@ -203,17 +190,12 @@ async function startServer() {
             REFERENCES users(id)
             ON DELETE CASCADE
     ) ENGINE=InnoDB;
-`);
-
-
-
-
+        `);
 
 
         // ========================================
         // USER BREAK TABLE
         // ========================================
-
 
         await db.execute(`
     CREATE TABLE IF NOT EXISTS user_breaks (
@@ -233,7 +215,7 @@ async function startServer() {
         UNIQUE KEY unique_active_break (active_user_id),
         INDEX idx_user_breaks_user_date (user_id, start_time)
     ) ENGINE=InnoDB;
-`);
+        `);
         // question table
         await db.query(`
             CREATE TABLE IF NOT EXISTS question (
@@ -498,7 +480,7 @@ async function startServer() {
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         ON UPDATE CURRENT_TIMESTAMP
 );
-            `)
+        `)
 
         // shift table 
         await db.execute(`
@@ -520,7 +502,7 @@ async function startServer() {
         ON UPDATE CURRENT_TIMESTAMP
 );
 
-            `);
+        `);
 
 
 
@@ -550,7 +532,7 @@ async function startServer() {
         ON DELETE CASCADE
 
 ) ENGINE=InnoDB;
-            `);
+        `);
 
 
 
@@ -579,7 +561,7 @@ async function startServer() {
         ON DELETE CASCADE
 
 ) ENGINE=InnoDB;    
-                `)
+        `)
 
 
 
@@ -624,7 +606,7 @@ async function startServer() {
 
 ) ENGINE=InnoDB;
             
-            `);
+        `);
 
 
 
@@ -652,7 +634,7 @@ async function startServer() {
 
 ) ENGINE=InnoDB;
             
-            `);
+        `);
 
 
 
@@ -704,10 +686,30 @@ async function startServer() {
     INDEX idx_attendance_request_status (status)
 
 ) ENGINE=InnoDB;     
-                `)
+        `)
 
 
+        await db.execute(`
+            CREATE TABLE IS NOT EXISTS query_status_history(
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            query_id INT NOT NULL,
+            user_id INT NOT NULL,
+            status VARCHAR(50) NOT NULL,
 
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                ON UPDATE CURRENT_TIMESTAMP,
+
+
+            FOREIGN KEY (user_id)
+                REFERENCES users(id)
+                ON DELETE CASCADE,
+
+            FOREIGN KEY (query_id)
+                REFERENCES query(id)
+                ON DELETE CASCADE
+
+        );`)
 
 
         // ADD COLUMN

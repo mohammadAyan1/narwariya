@@ -30,7 +30,9 @@ import {
 
     completeQuery,
 
-    reworkQuery
+    reworkQuery,
+
+    getQueryStatusHistory
 
 } from "../controllers/query.controller.js";
 
@@ -43,7 +45,6 @@ const queryRoutes = express.Router();
 // ========================================
 
 // Get own assigned queries
-
 queryRoutes.get(
     "/my-queries",
     requiredAuth,
@@ -52,7 +53,6 @@ queryRoutes.get(
 
 
 // Update own query status
-
 queryRoutes.patch(
     "/my-queries/:id/status",
     requiredAuth,
@@ -65,7 +65,6 @@ queryRoutes.patch(
 // ========================================
 
 // Bulk create queries (Excel import)
-
 queryRoutes.post(
     "/bulk-create",
     requiredAuth,
@@ -75,7 +74,6 @@ queryRoutes.post(
 
 
 // Get all queries with filters
-
 queryRoutes.get(
     "/",
     requiredAuth,
@@ -85,7 +83,6 @@ queryRoutes.get(
 
 
 // Bulk assign / reassign
-
 queryRoutes.patch(
     "/bulk-assign",
     requiredAuth,
@@ -95,7 +92,6 @@ queryRoutes.patch(
 
 
 // Bulk delete
-
 queryRoutes.delete(
     "/bulk-delete",
     requiredAuth,
@@ -105,7 +101,6 @@ queryRoutes.delete(
 
 
 // Single assign / reassign
-
 queryRoutes.patch(
     "/:id/assign",
     requiredAuth,
@@ -115,7 +110,6 @@ queryRoutes.patch(
 
 
 // Unassign
-
 queryRoutes.patch(
     "/:id/unassign",
     requiredAuth,
@@ -125,7 +119,6 @@ queryRoutes.patch(
 
 
 // Admin complete
-
 queryRoutes.patch(
     "/:id/complete",
     requiredAuth,
@@ -144,7 +137,6 @@ queryRoutes.patch(
 
 
 // Get by ID
-
 queryRoutes.get(
     "/:id",
     requiredAuth,
@@ -154,7 +146,6 @@ queryRoutes.get(
 
 
 // Update query
-
 queryRoutes.put(
     "/:id",
     requiredAuth,
@@ -164,12 +155,24 @@ queryRoutes.put(
 
 
 // Delete query
-
 queryRoutes.delete(
     "/:id",
     requiredAuth,
     authorization,
     deleteQuery
+);
+
+
+
+// ========================================
+// ADMIN GET QUERY HISTORY
+// ========================================
+
+queryRoutes.get(
+    "/history",
+    requiredAuth,
+    authorization,
+    getQueryStatusHistory
 );
 
 

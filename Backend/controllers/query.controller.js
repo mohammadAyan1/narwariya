@@ -1213,28 +1213,32 @@ export const updateMyQueryStatus = async (req, res) => {
 
 
 // ========================================
-// 12. ADMIN COMPLETE QUERY
+// 1. ADMIN COMPLETE QUERY
 // ========================================
-
 export const completeQuery = async (req, res) => {
+
+    let connection;
 
     try {
 
         const { id } = req.params;
+        const user_id = req.user.id;
 
         if (!isValidId(id)) {
-
             return res.status(400).json({
                 success: false,
                 message: "Valid query ID is required."
             });
         }
 
-        const [result] = await db.execute(
+        connection = await db.getConnection();
+
+        await connection.beginTransaction();
+
+        // Update query status
+        const [result] = await connection.execute(
             `UPDATE \`query\`
-
              SET status = 'COMPLETED'
-
              WHERE id = ?
              AND status = 'SUBMITTED'`,
             [id]
@@ -1242,24 +1246,34 @@ export const completeQuery = async (req, res) => {
 
         if (!result.affectedRows) {
 
+            await connection.rollback();
+
             return res.status(400).json({
-
                 success: false,
-
                 message: "Query not found or query is not submitted yet."
-
             });
         }
 
+        // Insert status history
+        await connection.execute(
+            `INSERT INTO query_status_history
+             (query_id, user_id, status)
+             VALUES (?, ?, ?)`,
+            [id, user_id, "COMPLETED"]
+        );
+
+        await connection.commit();
+
         return res.status(200).json({
-
             success: true,
-
             message: "Query marked as COMPLETED successfully."
-
         });
 
     } catch (error) {
+
+        if (connection) {
+            await connection.rollback();
+        }
 
         console.error("COMPLETE QUERY ERROR:", error);
 
@@ -1268,17 +1282,28 @@ export const completeQuery = async (req, res) => {
             message: "Server error."
         });
 
+    } finally {
+
+        if (connection) {
+            connection.release();
+        }
+
     }
 };
 
 
+// ========================================
+// 2. ADMIN REWORK QUERY
+// ========================================
 
-// ADMIN REWORK
 export const reworkQuery = async (req, res) => {
+
+    let connection;
 
     try {
 
         const { id } = req.params;
+        const user_id = req.user.id;
 
         if (!isValidId(id)) {
             return res.status(400).json({
@@ -1287,7 +1312,12 @@ export const reworkQuery = async (req, res) => {
             });
         }
 
-        const [result] = await db.execute(
+        connection = await db.getConnection();
+
+        await connection.beginTransaction();
+
+        // Update query status
+        const [result] = await connection.execute(
             `UPDATE \`query\`
              SET status = 'REWORK'
              WHERE id = ?`,
@@ -1296,11 +1326,23 @@ export const reworkQuery = async (req, res) => {
 
         if (!result.affectedRows) {
 
-            return res.status(400).json({
+            await connection.rollback();
+
+            return res.status(404).json({
                 success: false,
-                message: "Query not found or query is not submitted yet."
+                message: "Query not found."
             });
         }
+
+        // Insert status history
+        await connection.execute(
+            `INSERT INTO query_status_history
+             (query_id, user_id, status)
+             VALUES (?, ?, ?)`,
+            [id, user_id, "REWORK"]
+        );
+
+        await connection.commit();
 
         return res.status(200).json({
             success: true,
@@ -1308,10 +1350,196 @@ export const reworkQuery = async (req, res) => {
         });
 
     } catch (error) {
+
+        if (connection) {
+            await connection.rollback();
+        }
+
         console.error("REWORK QUERY ERROR:", error);
+
         return res.status(500).json({
             success: false,
             message: "Server error."
         });
+
+    } finally {
+
+        if (connection) {
+            connection.release();
+        }
+
     }
+};
+
+
+// ========================================
+// 3. ADMIN GET QUERY STATUS HISTORY
+// ========================================
+
+export const getQueryStatusHistory = async (req, res) => {
+
+    try {
+
+        const {
+            page = 1,
+            limit = 10,
+            query_id,
+            user_id,
+            status
+        } = req.query;
+
+        const currentPage = Math.max(1, parseInt(page) || 1);
+
+        const pageLimit = Math.min(
+            100,
+            Math.max(1, parseInt(limit) || 10)
+        );
+
+        const offset = (currentPage - 1) * pageLimit;
+
+        let whereConditions = [];
+        let values = [];
+
+        // Filter by query ID
+        if (query_id) {
+
+            if (!isValidId(query_id)) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Invalid query_id."
+                });
+            }
+
+            whereConditions.push("h.query_id = ?");
+            values.push(query_id);
+        }
+
+        // Filter by Admin/User who changed status
+        if (user_id) {
+
+            if (!isValidId(user_id)) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Invalid user_id."
+                });
+            }
+
+            whereConditions.push("h.user_id = ?");
+            values.push(user_id);
+        }
+
+        // Filter by status
+        if (status) {
+
+            whereConditions.push("h.status = ?");
+            values.push(status.toUpperCase());
+        }
+
+        const whereClause = whereConditions.length
+            ? `WHERE ${whereConditions.join(" AND ")}`
+            : "";
+
+        // Get total records
+        const [countResult] = await db.execute(
+            `SELECT COUNT(*) AS total
+             FROM query_status_history h
+             ${whereClause}`,
+            values
+        );
+
+        const totalRecords = countResult[0].total;
+
+        // Get history with user and query details
+        const [history] = await db.execute(
+            `SELECT
+
+                h.id AS history_id,
+
+                h.query_id,
+
+                h.status AS changed_status,
+
+                h.created_at AS status_changed_at,
+
+                -- Admin who changed status
+                admin.id AS admin_id,
+                admin.name AS admin_name,
+                admin.email AS admin_email,
+                admin.role AS admin_role,
+
+                -- Original query owner
+                query_user.id AS query_user_id,
+                query_user.name AS query_user_name,
+                query_user.email AS query_user_email,
+
+                -- Query details
+                q.employee_id,
+                q.assignment_id,
+                q.assigned_category,
+                q.subcategory,
+                q.search_target_region,
+                q.ai_platform,
+                q.query AS query_details,
+                q.status AS current_query_status,
+                q.created_at AS query_created_at,
+                q.updated_at AS query_updated_at
+
+             FROM query_status_history h
+
+             LEFT JOIN users admin
+                ON admin.id = h.user_id
+
+             LEFT JOIN \`query\` q
+                ON q.id = h.query_id
+
+             LEFT JOIN users query_user
+                ON query_user.id = q.user_id
+
+             ${whereClause}
+
+             ORDER BY h.created_at DESC, h.id DESC
+
+             LIMIT ? OFFSET ?`,
+
+            [...values, pageLimit, offset]
+        );
+
+        return res.status(200).json({
+
+            success: true,
+
+            message: "Query status history fetched successfully.",
+
+            pagination: {
+
+                currentPage,
+
+                limit: pageLimit,
+
+                totalRecords,
+
+                totalPages: Math.ceil(
+                    totalRecords / pageLimit
+                )
+
+            },
+
+            data: history
+
+        });
+
+    } catch (error) {
+
+        console.error("GET QUERY HISTORY ERROR:", error);
+
+        return res.status(500).json({
+
+            success: false,
+
+            message: "Unable to fetch query status history."
+
+        });
+
+    }
+
 };
