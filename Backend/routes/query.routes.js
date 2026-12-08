@@ -40,10 +40,11 @@ import {
 const queryRoutes = express.Router();
 
 
+
+
 // ========================================
 // USER ROUTES
 // ========================================
-
 // Get own assigned queries
 queryRoutes.get(
     "/my-queries",
@@ -163,17 +164,16 @@ queryRoutes.delete(
 );
 
 
-
 // ========================================
 // ADMIN GET QUERY HISTORY
 // ========================================
-
 queryRoutes.get(
-    "/history",
+    "/status-history",
     requiredAuth,
     authorization,
     getQueryStatusHistory
 );
+
 
 
 export default queryRoutes;
