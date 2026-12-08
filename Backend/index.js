@@ -62,7 +62,6 @@ app.use(
 // ========================================
 
 // Static uploads folder
-// Static uploads folder
 app.use(
     "/uploads",
     express.static(path.join(process.cwd(), "uploads"))
