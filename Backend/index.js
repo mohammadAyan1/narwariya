@@ -50,7 +50,7 @@ app.use(cookieParser());
 
 app.use(
     cors({
-        origin: [process.env.CLIENT_URL || "http://localhost:5173", "http://localhost:3001", "https://jewelry-chi-silk.vercel.app", "https://admin-jewellery.vercel.app", "https://jewelerry.netlify.app", "https://admin-nursery.vercel.app", "https://shubham-nursery.onrender.com", "https://doworkdesk.in"],
+        origin: [process.env.CLIENT_URL, "http://localhost:5173", "http://localhost:3001", "https://jewelry-chi-silk.vercel.app", "https://admin-jewellery.vercel.app", "https://jewelerry.netlify.app", "https://admin-nursery.vercel.app", "https://shubham-nursery.onrender.com", "https://doworkdesk.in"],
         credentials: true
     })
 );
