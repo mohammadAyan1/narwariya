@@ -78,12 +78,12 @@ export const toggleVideoLinkAttendance = async (req, res) => {
                 ? "IN"
                 : "OUT";
 
-
-
-        if (lastAction[0].action === "OUT") {
-            return res.status(400).json({
-                message: "You could not re assign out to the  same video link and also did not change it to the in"
-            })
+        if (lastAction.length > 0) {
+            if (lastAction[0].action === "OUT") {
+                return res.status(400).json({
+                    message: "You could not re assign out to the  same video link and also did not change it to the in"
+                })
+            }
         }
 
         const [result] = await connection.execute(
@@ -130,6 +130,9 @@ export const toggleVideoLinkAttendance = async (req, res) => {
         }
     }
 };
+
+
+
 
 
 // ========================================

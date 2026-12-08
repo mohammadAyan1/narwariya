@@ -10,7 +10,8 @@ const VALID_STATUSES = [
     "STARTED",
     "CONTINUE",
     "SUBMITTED",
-    "COMPLETED"
+    "COMPLETED",
+    "REWORK"
 ];
 
 const isValidId = (id) => {
@@ -549,7 +550,7 @@ export const updateQuery = async (req, res) => {
             }
 
             if (
-                ["ASSIGNED", "STARTED", "CONTINUE", "SUBMITTED"]
+                ["ASSIGNED", "STARTED", "CONTINUE", "SUBMITTED", "REWORK"]
                     .includes(req.body.status) &&
                 existing.user_id === null
             ) {
@@ -1028,6 +1029,16 @@ export const getMyAssignedQueries = async (req, res) => {
             [...values, pageLimit, offset]
         );
 
+
+        // Change rework status to reject
+        const updatedQueries = queries.map((item) => ({
+            ...item,
+            status: item.status?.toLowerCase() === "rework"
+                ? "REJECTED"
+                : item.status
+        }));
+
+
         return res.status(200).json({
 
             success: true,
@@ -1040,7 +1051,7 @@ export const getMyAssignedQueries = async (req, res) => {
 
             limit: pageLimit,
 
-            data: queries
+            data: updatedQueries
 
         });
 
@@ -1257,5 +1268,50 @@ export const completeQuery = async (req, res) => {
             message: "Server error."
         });
 
+    }
+};
+
+
+
+// ADMIN REWORK
+export const reworkQuery = async (req, res) => {
+
+    try {
+
+        const { id } = req.params;
+
+        if (!isValidId(id)) {
+            return res.status(400).json({
+                success: false,
+                message: "Valid query ID is required."
+            });
+        }
+
+        const [result] = await db.execute(
+            `UPDATE \`query\`
+             SET status = 'REWORK'
+             WHERE id = ?`,
+            [id]
+        );
+
+        if (!result.affectedRows) {
+
+            return res.status(400).json({
+                success: false,
+                message: "Query not found or query is not submitted yet."
+            });
+        }
+
+        return res.status(200).json({
+            success: true,
+            message: "Query marked as REWORK successfully."
+        });
+
+    } catch (error) {
+        console.error("REWORK QUERY ERROR:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Server error."
+        });
     }
 };

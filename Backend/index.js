@@ -86,7 +86,6 @@ app.use(
     googleFormResultRoutes
 );
 
-
 ////// NEW
 app.use("/api/report", userReportRoutes);//
 app.use("/api/query", queryRoutes);
@@ -96,22 +95,15 @@ app.use(
 );
 app.use("/api/stages", stageRoutes);
 app.use("/api/shifts", shiftRoutes);
-
 app.use(
     "/api/meet-link-attendance",
     meetLinkAttendanceRoutes
 );
-
 app.use(
     "/api/video-link-attendance",
     videoLinkAttendanceRoutes
 );
-
-
 app.use("/api/attendance", attendanceRoutes);
-
-
-
 
 // ========================================
 // ERROR HANDLER
@@ -161,17 +153,17 @@ async function startServer() {
             "SELECT DATABASE() AS database_name"
         );
 
-        console.log("CONNECTED DATABASE:", dbInfo[0].database_name);
+        // console.log("CONNECTED DATABASE:", dbInfo[0].database_name);
 
 
-        const [usersInfo] = await db.query(
-            "SHOW CREATE TABLE users"
-        );
+        // const [usersInfo] = await db.query(
+        //     "SHOW CREATE TABLE users"
+        // );
 
-        console.log(
-            "USERS TABLE:",
-            usersInfo[0]["Create Table"]
-        );
+        // console.log(
+        //     "USERS TABLE:",
+        //     usersInfo[0]["Create Table"]
+        // );
 
 
         // user table
@@ -430,7 +422,8 @@ async function startServer() {
         'STARTED',
         'CONTINUE',
         'SUBMITTED',
-        'COMPLETED'
+        'COMPLETED',
+        'REWORK'
         ) NOT NULL DEFAULT 'PENDING',
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
@@ -720,11 +713,12 @@ async function startServer() {
         // ADD COLUMN
 
         await addColumn("user_sessions", "remark", "VARCHAR(30)");
-        await addColumn("users_log", "reamrk", "VARCHAR(100)")
-        await addColumn("course_purchase", "status", "ENUM('PENDING','APPROVE','REJECT') DEFAULT 'PENDING'")
-        await addColumn("users", "joining_date", "DATETIME")
-        await addColumn("users", "shift_id", "INT")
-        await addColumn("users", "stages_id", "INT")
+        await addColumn("users_log", "reamrk", "VARCHAR(100)");
+        await addColumn("course_purchase", "status", "ENUM('PENDING','APPROVE','REJECT') DEFAULT 'PENDING'");
+        await addColumn("query", "status", "ENUM('PENDING','ASSIGNED','STARTED','CONTINUE','SUBMITTED','COMPLETED','REWORK') DEFAULT 'PENDING'");
+        await addColumn("users", "joining_date", "DATETIME");
+        await addColumn("users", "shift_id", "INT");
+        await addColumn("users", "stages_id", "INT");
 
         const connection = await db.getConnection();
 

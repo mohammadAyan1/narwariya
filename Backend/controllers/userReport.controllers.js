@@ -720,7 +720,8 @@ const getUserCompleteReport = async (
         started: 0,
         continued: 0,
         submitted: 0,
-        completed: 0
+        completed: 0,
+        rework: 0
     };
 
     queries.forEach(item => {
@@ -749,6 +750,11 @@ const getUserCompleteReport = async (
 
         if (status === "COMPLETED") {
             queryStatusSummary.completed++;
+        }
+
+
+        if (status === "REWORK") {
+            queryStatusSummary.rework++;
         }
     });
 

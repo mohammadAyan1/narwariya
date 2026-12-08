@@ -28,7 +28,9 @@ import {
 
     updateMyQueryStatus,
 
-    completeQuery
+    completeQuery,
+
+    reworkQuery
 
 } from "../controllers/query.controller.js";
 
@@ -129,6 +131,15 @@ queryRoutes.patch(
     requiredAuth,
     authorization,
     completeQuery
+);
+
+
+// Admin rework
+queryRoutes.patch(
+    "/:id/rework",
+    requiredAuth,
+    authorization,
+    reworkQuery
 );
 
 
