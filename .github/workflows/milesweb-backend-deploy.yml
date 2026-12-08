@@ -25,7 +25,7 @@ jobs:
           port: ${{ secrets.MILESWEB_FTP_PORT }}
 
           local-dir: ./Backend/
-          server-dir: /narwariya.rambhaji.com/
+          server-dir: /backend.doworkdesk.in/
 
           dangerous-clean-slate: false
 
