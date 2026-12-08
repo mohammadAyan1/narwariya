@@ -59,6 +59,7 @@ app.use(
 
 // ========================================
 // STATIC UPLOADS
+// STATIC UPLOADS
 // ========================================
 
 // Static uploads folder
