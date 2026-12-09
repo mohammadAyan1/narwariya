@@ -1,6 +1,6 @@
 
 import jwt from "jsonwebtoken";
-import db from "../config/db.js";
+import db from "../configs/db.js";
 import { randomUUID } from "crypto";
 
 export const optinalAuth = async (req, res, next) => {

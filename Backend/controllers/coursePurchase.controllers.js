@@ -5,84 +5,162 @@ import db from "../configs/db.js";
 // CREATE COURSE PURCHASE
 // ========================================
 
+// export const createPurchaseCourse = async (req, res) => {
+//     try {
+
+
+//         const { user_id, course_id } = req.body;
+
+//         // Admin can assign course to another user
+//         const targetUserId = user_id || req.user.id;
+
+//         if (!course_id) {
+//             return res.status(400).json({
+//                 success: false,
+//                 message: "Course ID is required."
+//             });
+//         }
+
+//         // Check user exists
+//         const [users] = await db.execute(
+//             `SELECT id FROM users WHERE id = ? LIMIT 1`,
+//             [targetUserId]
+//         );
+
+//         if (users.length === 0) {
+//             return res.status(404).json({
+//                 success: false,
+//                 message: "User not found."
+//             });
+//         }
+
+//         // Check course exists
+//         const [courses] = await db.execute(
+//             `SELECT id FROM course WHERE id = ? LIMIT 1`,
+//             [course_id]
+//         );
+
+//         if (courses.length === 0) {
+//             return res.status(404).json({
+//                 success: false,
+//                 message: "Course not found."
+//             });
+//         }
+
+//         // Prevent duplicate purchase
+//         const [existingPurchase] = await db.execute(
+//             `SELECT id FROM course_purchase
+//              WHERE user_id = ? AND course_id = ?
+//              LIMIT 1`,
+//             [targetUserId, course_id]
+//         );
+
+//         if (existingPurchase.length > 0) {
+//             return res.status(409).json({
+//                 success: false,
+//                 message: "User has already purchased this course."
+//             });
+//         }
+
+//         // Insert purchase
+//         const [result] = await db.execute(
+//             `INSERT INTO course_purchase (user_id, course_id)
+//              VALUES (?, ?)`,
+//             [targetUserId, course_id]
+//         );
+
+//         return res.status(201).json({
+//             success: true,
+//             message: "Course assigned successfully.",
+//             purchase_id: result.insertId
+//         });
+
+//     } catch (error) {
+
+//         console.error("Create Purchase Course Error:", error);
+
+//         return res.status(500).json({
+//             success: false,
+//             message: "Internal server error."
+//         });
+//     }
+// };
+
+
+
 export const createPurchaseCourse = async (req, res) => {
+
     try {
 
-        const { user_id, course_id } = req.body;
+        const { userId, course_id } = req.body;
 
-        // Admin can assign course to another user
-        const targetUserId = user_id || req.user.id;
-
-        if (!course_id) {
+        if (
+            !Number.isInteger(Number(course_id)) ||
+            Number(course_id) <= 0
+        ) {
             return res.status(400).json({
                 success: false,
-                message: "Course ID is required."
+                message: "Valid course ID is required."
             });
         }
 
-        // Check user exists
-        const [users] = await db.execute(
-            `SELECT id FROM users WHERE id = ? LIMIT 1`,
-            [targetUserId]
-        );
-
-        if (users.length === 0) {
-            return res.status(404).json({
-                success: false,
-                message: "User not found."
-            });
-        }
-
-        // Check course exists
         const [courses] = await db.execute(
-            `SELECT id FROM course WHERE id = ? LIMIT 1`,
+            `SELECT id FROM course WHERE id = ?`,
             [course_id]
         );
 
-        if (courses.length === 0) {
+        if (!courses.length) {
             return res.status(404).json({
                 success: false,
                 message: "Course not found."
             });
         }
 
-        // Prevent duplicate purchase
-        const [existingPurchase] = await db.execute(
-            `SELECT id FROM course_purchase
-             WHERE user_id = ? AND course_id = ?
-             LIMIT 1`,
-            [targetUserId, course_id]
+        const [existing] = await db.execute(
+            `SELECT id, status
+             FROM course_purchase
+             WHERE user_id = ? AND course_id = ?`,
+            [userId, course_id]
         );
 
-        if (existingPurchase.length > 0) {
+        if (existing.length) {
+
             return res.status(409).json({
                 success: false,
-                message: "User has already purchased this course."
+                message: `Purchase request already exists with status ${existing[0].status}.`
             });
+
         }
 
-        // Insert purchase
         const [result] = await db.execute(
-            `INSERT INTO course_purchase (user_id, course_id)
-             VALUES (?, ?)`,
-            [targetUserId, course_id]
+            `INSERT INTO course_purchase
+             (user_id, course_id, status)
+             VALUES (?, ?, 'PENDING')`,
+            [userId, course_id]
         );
 
         return res.status(201).json({
             success: true,
-            message: "Course assigned successfully.",
-            purchase_id: result.insertId
+            message: "Course purchase request submitted successfully.",
+            data: {
+                purchase_id: result.insertId,
+                user_id: userId,
+                course_id: Number(course_id),
+                status: "PENDING"
+            }
         });
 
     } catch (error) {
 
-        console.error("Create Purchase Course Error:", error);
+        console.error("Create Purchase Error:", error);
 
         return res.status(500).json({
             success: false,
-            message: "Internal server error."
+            message: "Course purchase request failed."
         });
+
     }
+
 };
 
 

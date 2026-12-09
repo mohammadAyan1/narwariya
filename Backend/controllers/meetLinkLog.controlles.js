@@ -27,15 +27,51 @@ export const createMeetLinkClickLog = async (req, res) => {
         }
 
         // Check meeting link exists
-        const [existingMeetLink] = await db.execute(
-            `SELECT id, meet_link FROM meet_link WHERE id = ?`,
-            [meet_link_id]
-        );
+        // const [existingMeetLink] = await db.execute(
+        //     `SELECT id, meet_link FROM meet_link WHERE id = ?`,
+        //     [meet_link_id]
+        // );
 
-        if (existingMeetLink.length === 0) {
-            return res.status(404).json({
+        // if (existingMeetLink.length === 0) {
+        //     return res.status(404).json({
+        //         success: false,
+        //         message: "Meet link not found."
+        //     });
+        // }
+
+
+        // Check meeting link access
+
+        const [existingMeetLink] = await db.execute(`
+
+    SELECT ml.id, ml.meet_link
+
+    FROM meet_link ml
+
+    INNER JOIN users u
+        ON u.id = ?
+
+    INNER JOIN course_purchase cp
+        ON cp.user_id = u.id
+        AND cp.course_id = ml.course_id
+        AND cp.status = 'APPROVE'
+
+    WHERE ml.id = ?
+
+    AND u.batch_id = ml.batch_id
+
+    AND ml.meeting_date = CURDATE()
+
+    AND CURTIME() BETWEEN ml.from_time AND ml.to_time
+
+    LIMIT 1
+
+`, [userId, meet_link_id]);
+
+        if (!existingMeetLink.length) {
+            return res.status(403).json({
                 success: false,
-                message: "Meet link not found."
+                message: "You are not authorized to access this meeting."
             });
         }
 

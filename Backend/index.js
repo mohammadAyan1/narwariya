@@ -22,12 +22,18 @@ import queryRoutes from "./routes/query.routes.js";
 import aiSearchObservationRoutes from "./routes/aiSearchObservation.routes.js";
 
 
+
 import stageRoutes from "./routes/stage.routes.js";
 import shiftRoutes from "./routes/shift.routes.js";
 import meetLinkAttendanceRoutes from "./routes/meetLinkAttendance.routes.js";
 import videoLinkAttendanceRoutes from "./routes/videoLinkAttendance.routes.js";
 
 import attendanceRoutes from "./routes/attendance.routes.js";
+
+// new
+import doubtRoutes from "./routes/doubt.routes.js";
+import batchRoutes from "./routes/batch.routes.js";
+
 
 const app = express();
 
@@ -86,7 +92,7 @@ app.use(
     googleFormResultRoutes
 );
 
-////// NEW
+
 app.use("/api/report", userReportRoutes);//
 app.use("/api/query", queryRoutes);
 app.use(
@@ -104,6 +110,14 @@ app.use(
     videoLinkAttendanceRoutes
 );
 app.use("/api/attendance", attendanceRoutes);
+
+
+// new
+
+
+
+app.use("/api/doubt", doubtRoutes);
+app.use("/api/batch", batchRoutes);
 
 // ========================================
 // ERROR HANDLER
@@ -711,6 +725,82 @@ async function startServer() {
     );
 `);
 
+
+        // doubt table 
+        await db.execute(`CREATE TABLE IF NOT EXISTS doubt(
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            doubt TEXT,
+            user_id INT NOT NULL,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                ON UPDATE CURRENT_TIMESTAMP,
+            FOREIGN KEY (user_id)
+                REFERENCES users(id)
+                ON DELETE CASCADE
+            );`)
+
+        // doubt answer
+        await db.execute(`CREATE TABLE IF NOT EXISTS doubt_answer(
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            user_id INT NOT NULL,
+            doubt_id INT NOT NULL,
+            doubt_answer TEXT,
+            FOREIGN KEY (user_id)
+                REFERENCES users(id)
+                ON DELETE CASCADE,
+            FOREIGN KEY (doubt_id)
+                REFERENCES doubt(id)
+                ON DELETE CASCADE
+            )`);
+
+        // doubt slot
+        await db.execute(`
+            CREATE TABLE IF NOT EXISTS doubt_slot (
+
+            id INT AUTO_INCREMENT PRIMARY KEY,
+
+            slot_name VARCHAR(100) NOT NULL,
+
+            start_time TIME NULL,
+
+            end_time TIME NULL,
+
+            is_all_time BOOLEAN DEFAULT FALSE,
+
+            is_active BOOLEAN DEFAULT TRUE,
+
+            created_by INT NOT NULL,
+
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                ON UPDATE CURRENT_TIMESTAMP,
+
+            FOREIGN KEY (created_by)
+                REFERENCES users(id)
+                ON DELETE CASCADE
+
+            )`);
+
+
+        // batch table
+
+        await db.execute(`
+CREATE TABLE IF NOT EXISTS batch (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    batch_name VARCHAR(100) NOT NULL UNIQUE,
+    is_active BOOLEAN DEFAULT TRUE,
+    created_by INT NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        ON UPDATE CURRENT_TIMESTAMP,
+
+    FOREIGN KEY (created_by)
+        REFERENCES users(id)
+        ON DELETE CASCADE
+)            
+            `)
+
         // ADD COLUMN
 
         await addColumn("user_sessions", "remark", "VARCHAR(30)");
@@ -720,6 +810,73 @@ async function startServer() {
         await addColumn("users", "joining_date", "DATETIME");
         await addColumn("users", "shift_id", "INT");
         await addColumn("users", "stages_id", "INT");
+        await addColumn("users", "batch_id", "INT");
+        await addColumn("course", "pdf_file_name", "VARCHAR(255) NULL");
+
+        await addColumn("meet_link", "batch_id", "INT NULL");
+        await addColumn("meet_link", "course_id", "INT NULL");
+        await addColumn("meet_link", "meeting_date", "DATE NULL");
+        await addColumn("meet_link", "from_time", "TIME NULL");
+        await addColumn("meet_link", "to_time", "TIME NULL");
+
+
+        const addForeignKeyIfNotExists = async (
+            tableName,
+            constraintName,
+            sql
+        ) => {
+            const [rows] = await db.execute(
+                `SELECT CONSTRAINT_NAME
+         FROM information_schema.TABLE_CONSTRAINTS
+         WHERE CONSTRAINT_SCHEMA = DATABASE()
+         AND TABLE_NAME = ?
+         AND CONSTRAINT_NAME = ?
+         AND CONSTRAINT_TYPE = 'FOREIGN KEY'`,
+                [tableName, constraintName]
+            );
+
+            if (rows.length === 0) {
+                await db.execute(sql);
+                console.log(`${constraintName} created successfully.`);
+            } else {
+                console.log(`${constraintName} already exists.`);
+            }
+        };
+
+
+
+        // USERS BATCH FOREIGN KEY
+        await addForeignKeyIfNotExists(
+            "users",
+            "fk_users_batch",
+            `ALTER TABLE users
+     ADD CONSTRAINT fk_users_batch
+     FOREIGN KEY (batch_id)
+     REFERENCES batch(id)
+     ON DELETE SET NULL`
+        );
+
+        // MEET LINK BATCH FOREIGN KEY
+        await addForeignKeyIfNotExists(
+            "meet_link",
+            "fk_meet_link_batch",
+            `ALTER TABLE meet_link
+     ADD CONSTRAINT fk_meet_link_batch
+     FOREIGN KEY (batch_id)
+     REFERENCES batch(id)
+     ON DELETE RESTRICT`
+        );
+
+        // MEET LINK COURSE FOREIGN KEY
+        await addForeignKeyIfNotExists(
+            "meet_link",
+            "fk_meet_link_course",
+            `ALTER TABLE meet_link
+     ADD CONSTRAINT fk_meet_link_course
+     FOREIGN KEY (course_id)
+     REFERENCES course(id)
+     ON DELETE RESTRICT`
+        );
 
         const connection = await db.getConnection();
 

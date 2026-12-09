@@ -125,6 +125,7 @@ export const requiredAuth = async (req, res, next) => {
         // 9. Check phone verification
         // =====================================
 
+
         if (Number(user.otp_verify) !== 1) {
             return res.status(403).json({
                 success: false,
@@ -133,17 +134,21 @@ export const requiredAuth = async (req, res, next) => {
         }
 
 
+
         // =====================================
         // 10. Check token is equal
         // =====================================
         // Check token in database
-        if (!user.token || user.token !== token) {
-            return res.status(401).json({
-                success: false,
-                message: "Session expired or invalid. Please login again."
-            });
-        }
 
+        if (user.role == "USER") {
+
+            if (!user.token || user.token !== token) {
+                return res.status(401).json({
+                    success: false,
+                    message: "Session expired or invalid. Please login again."
+                });
+            }
+        }
         // =====================================
         // 11. Attach user to request
         // =====================================
