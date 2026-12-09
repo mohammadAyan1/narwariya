@@ -379,7 +379,8 @@ export const getAllUsers = async (req, res) => {
                 email,
                 image_url,
                 otp_verify,
-                role
+                role,
+                joining_date
              FROM users
              ${whereCondition}
              ORDER BY id DESC
