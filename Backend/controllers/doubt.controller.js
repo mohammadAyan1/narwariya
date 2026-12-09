@@ -40,10 +40,10 @@ const checkDoubtSlot = async () => {
 
     // Current time
     const [[timeResult]] = await db.execute(`
-        SELECT CURTIME() AS current_time
+        SELECT CURTIME() AS db_time
     `);
 
-    const currentTime = timeResult.current_time;
+    const currentTime = timeResult.db_time;
 
     // Check current time in any active slot
     const isAvailable = slots.some(slot => {
@@ -57,12 +57,10 @@ const checkDoubtSlot = async () => {
 
         // Normal slot
         if (start <= end) {
-
             return (
                 currentTime >= start &&
                 currentTime <= end
             );
-
         }
 
         // Overnight slot (e.g. 22:00 - 02:00)
@@ -76,7 +74,6 @@ const checkDoubtSlot = async () => {
     return isAvailable;
 
 };
-
 
 // ========================================
 // HELPER: CHECK DOUBT ANSWER
