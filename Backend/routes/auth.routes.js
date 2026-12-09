@@ -121,7 +121,7 @@ authRoutes.put(
 
 
 // get all user
-authRoutes.get("/get-all", getAllUsers);
+authRoutes.get("/get-all", requiredAuth, authorization, getAllUsers);
 
 
 
