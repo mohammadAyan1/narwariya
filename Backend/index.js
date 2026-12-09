@@ -820,6 +820,11 @@ CREATE TABLE IF NOT EXISTS batch (
         await addColumn("meet_link", "to_time", "TIME NULL");
         await addColumn("meet_link", "remark", "TEXT");
 
+        // created 
+        await addColumn("doubt_answer", "created_at", "TIMESTAMP DEFAULT CURRENT_TIMESTAMP");
+        await addColumn("doubt_answer", "updated_at", "TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP");
+
+
 
         const addForeignKeyIfNotExists = async (
             tableName,
