@@ -15,7 +15,8 @@ import {
     logoutUser,
     updateUserJoiningDate,
     assignUserShiftStages,
-    employeeLogin
+    employeeLogin,
+    adminLoginAsUser
 } from "../controllers/auth.controllers.js";
 
 import requiredAuth from "../middlewares/auth.js";
@@ -57,6 +58,16 @@ authRoutes.post("/logout", requiredAuth, logoutUser);
 authRoutes.post(
     "/login",
     login
+);
+
+
+
+// ADMIN LOGIN ASS A USER
+authRoutes.post(
+    "/login-as-user",
+    requiredAuth,
+    authorization,
+    adminLoginAsUser
 );
 
 

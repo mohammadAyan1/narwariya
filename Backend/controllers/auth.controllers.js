@@ -677,9 +677,186 @@ export const login = async (req, res) => {
                 stages_id: user.stages_id,
                 stage_name: user.stage_name,
                 stage_description: user.stage_description
-
             },
+            token
+        });
 
+    } catch (error) {
+
+        // Rollback transaction
+        await safeRollback(connection);
+
+        console.error("Login Error:", error);
+
+        return res.status(500).json({
+            success: false,
+            message: "Login failed. Please try again."
+        });
+
+    } finally {
+        releaseConnection(connection);
+    }
+};
+
+
+// ADMIN LOGIN AS A USER
+export const adminLoginAsUser = async (req, res) => {
+    let connection;
+
+    try {
+        const { user_id } = req.body;
+
+        await logoutUser(req, res)
+
+        // 3. Check JWT secret
+        if (!process.env.JWT_SECRET) {
+            return res.status(500).json({
+                success: false,
+                message: "Server configuration error."
+            });
+        }
+
+
+        const [existingUsers] = await db.execute(
+            `SELECT
+        u.id,
+        u.name,
+        u.email,
+        u.phone,
+        u.password,
+        u.otp_verify,
+        u.image_url,
+        u.role,
+        u.is_deactive,
+        u.joining_date,
+
+        s.id AS shift_id,
+        s.shift_name,
+        s.start_time AS shift_start_time,
+        s.end_time AS shift_end_time,
+        s.status AS shift_status,
+
+        st.id AS stages_id,
+        st.stage_name,
+        st.description AS stage_description
+
+    FROM users u
+
+    LEFT JOIN shifts s
+        ON u.shift_id = s.id
+
+    LEFT JOIN stages st
+        ON u.stages_id = st.id
+
+    WHERE u.id = ?
+    LIMIT 1`,
+            [user_id]
+        );
+
+
+
+        // 5. Check user exists
+        if (existingUsers.length === 0) {
+            return res.status(404).json({
+                success: false,
+                message: "User not found. Please check your phone number."
+            });
+        }
+
+        const user = existingUsers[0];
+
+        // 6. Check account deactivation
+        if (Number(user.is_deactive) === 1) {
+            return res.status(403).json({
+                success: false,
+                message: "Your account has been deactivated by admin."
+            });
+        }
+
+
+        // 8. Check OTP verification
+        if (Number(user.otp_verify) !== 1) {
+            return res.status(403).json({
+                success: false,
+                message: "Please verify your phone number first.",
+                otp_verify: false,
+                phone: user.phone
+            });
+        }
+
+        // 9. Generate JWT token
+        const token = jwt.sign(
+            {
+                id: user.id,
+                phone: user.phone
+            },
+            process.env.JWT_SECRET,
+            {
+                expiresIn: process.env.JWT_EXPIRES_IN || "30d"
+            }
+        );
+
+        // 10. Start database transaction
+        connection = await getHealthyConnection();
+
+        await connection.beginTransaction();
+
+        // 11. Update user token
+        await connection.execute(
+            `UPDATE users SET token = ? WHERE id = ?`,
+            [token, user.id]
+        );
+
+        // 12. Save login history
+        await connection.execute(
+            `INSERT INTO users_log (user_id) VALUES (?)`,
+            [user.id]
+        );
+
+        await connection.execute(
+            `INSERT INTO user_sessions (user_id) VALUES (?)`,
+            [user.id]
+        );
+
+        // 13. Commit transaction
+        await connection.commit();
+
+        // 14. Cookie configuration
+        const isProduction = process.env.NODE_ENV === "production";
+
+        const cookieOptions = {
+            httpOnly: true,
+            secure: isProduction,
+            sameSite: isProduction ? "none" : "lax",
+            maxAge: 30 * 24 * 60 * 60 * 1000,
+            path: "/"
+        };
+
+        // 15. Set HTTP-only cookie
+        res.cookie("token", token, cookieOptions);
+
+        // 16. Login successful
+        return res.status(200).json({
+            success: true,
+            message: "Login successful.",
+
+            user: {
+                id: user.id,
+                name: user.name,
+                email: user.email,
+                phone: user.phone,
+                role: user.role,
+                otp_verify: Boolean(Number(user.otp_verify)),
+                image_url: user.image_url,
+                shift_id: user.shift_id,
+                shift_name: user.shift_name,
+                start_time: user.start_time,
+                shift_status: user.shift_status,
+                end_time: user.end_time,
+                stages_id: user.stages_id,
+                stage_name: user.stage_name,
+                stage_description: user.stage_description
+            },
             token
         });
 
