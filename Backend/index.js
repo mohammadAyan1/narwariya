@@ -112,10 +112,7 @@ app.use(
 app.use("/api/attendance", attendanceRoutes);
 
 
-// new
-
-
-
+// NEW
 app.use("/api/doubt", doubtRoutes);
 app.use("/api/batch", batchRoutes);
 
@@ -824,6 +821,9 @@ CREATE TABLE IF NOT EXISTS batch (
         await addColumn("doubt_answer", "created_at", "TIMESTAMP DEFAULT CURRENT_TIMESTAMP");
         await addColumn("doubt_answer", "updated_at", "TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP");
 
+        await addColumn("doubt_slot", "batch_id", "INT");
+
+
 
 
         const addForeignKeyIfNotExists = async (
@@ -882,6 +882,18 @@ CREATE TABLE IF NOT EXISTS batch (
      FOREIGN KEY (course_id)
      REFERENCES course(id)
      ON DELETE RESTRICT`
+        );
+
+
+        // DOUBT SLOT FOREIGN KEY
+        await addForeignKeyIfNotExists(
+            "doubt_slot",
+            "fk_doubt_slot",
+            `ALTER TABLE doubt_slot
+                ADD CONSTRAINT fk_doubt_slot
+                FOREIGN KEY (batch_id)
+                REFERENCES batch(id)
+                ON DELETE RESTRICT`
         );
 
         const connection = await db.getConnection();

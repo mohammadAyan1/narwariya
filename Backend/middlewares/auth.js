@@ -94,7 +94,7 @@ export const requiredAuth = async (req, res, next) => {
 
         const [users] = await db.execute(
             `SELECT id, name, email, phone, 
-    image_url, otp_verify, role, is_deactive, token
+    image_url, otp_verify, role, is_deactive, token, shift_id, stages_id, batch_id, joining_date
              FROM users
              WHERE id = ?
     LIMIT 1`,
@@ -160,7 +160,11 @@ export const requiredAuth = async (req, res, next) => {
             phone: user.phone,
             image_url: user.image_url,
             otp_verify: Number(user.otp_verify),
-            role: user.role
+            role: user.role,
+            batch_id: user.batch_id,
+            joining_date: user.joining_date,
+            stages_id: user.stages_id,
+            shift_id: user.shift_id
         };
 
         // =====================================

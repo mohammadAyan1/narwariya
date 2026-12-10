@@ -4,7 +4,6 @@ import db from "../configs/db.js";
 // ========================================
 // HELPER: VALIDATE ID
 // ========================================
-
 const isValidId = (id) => {
     const num = Number(id);
 
@@ -15,14 +14,16 @@ const isValidId = (id) => {
 // ========================================
 // HELPER: CHECK ACTIVE DOUBT SLOT
 // ========================================
-
-const checkDoubtSlot = async () => {
-
+const checkDoubtSlot = async (req) => {
+    const { batch_id } = req.user
     const [slots] = await db.execute(`
         SELECT *
         FROM doubt_slot
         WHERE is_active = 1
     `);
+
+
+
 
     // No active slot
     if (slots.length === 0) {
@@ -33,6 +34,14 @@ const checkDoubtSlot = async () => {
     const allTimeSlot = slots.some(
         slot => Number(slot.is_all_time) === 1
     );
+
+    const checkUserBatchAndMatchFromBatchSlot = slots.some(
+        slot => Number(slot.batch_id) == Number(batch_id)
+    );
+
+    if (checkUserBatchAndMatchFromBatchSlot) {
+        return false;
+    }
 
     if (allTimeSlot) {
         return true;
@@ -75,28 +84,10 @@ const checkDoubtSlot = async () => {
 
 };
 
-// ========================================
-// HELPER: CHECK DOUBT ANSWER
-// ========================================
-
-const hasDoubtAnswer = async (doubtId) => {
-
-    const [answers] = await db.execute(
-        `SELECT id FROM doubt_answer WHERE doubt_id = ? LIMIT 1`,
-        [doubtId]
-    );
-
-    return answers.length > 0;
-
-};
-
-
-
 
 // ========================================
 // 1. USER CREATE DOUBT
 // ========================================
-
 export const createDoubt = async (req, res) => {
 
     try {
@@ -115,7 +106,7 @@ export const createDoubt = async (req, res) => {
         }
 
         // Check active slot
-        const isSlotAvailable = await checkDoubtSlot();
+        const isSlotAvailable = await checkDoubtSlot(req);
 
         if (!isSlotAvailable) {
 
@@ -345,6 +336,10 @@ export const updateMyDoubt = async (req, res) => {
             });
 
         }
+
+
+
+
 
         const [result] = await db.execute(`
             UPDATE doubt d
@@ -878,8 +873,18 @@ export const createDoubtSlot = async (req, res) => {
             slot_name,
             start_time,
             end_time,
-            is_all_time = false
+            is_all_time = false,
+            batch_id
         } = req.body;
+
+
+        if (!batch_id) {
+
+            return res.status(400).json({
+                success: false,
+                message: "Batch id is required."
+            });
+        }
 
         if (!slot_name || !slot_name.trim()) {
 
@@ -937,16 +942,18 @@ export const createDoubtSlot = async (req, res) => {
                 end_time,
                 is_all_time,
                 is_active,
-                created_by
+                created_by,
+                batch_id
             )
 
-            VALUES (?, ?, ?, ?, 1, ?)
+            VALUES (?, ?, ?, ?, 1, ?, ?)
         `, [
             slot_name.trim(),
             allTime ? null : start_time,
             allTime ? null : end_time,
             allTime ? 1 : 0,
-            user_id
+            user_id,
+            batch_id
         ]);
 
         return res.status(201).json({
@@ -983,12 +990,17 @@ export const getAllDoubtSlots = async (req, res) => {
         const [rows] = await db.execute(`
             SELECT
                 ds.*,
-                u.name AS created_by_name
+                u.name AS created_by_name,
+                b.id AS batch_id,
+                b.batch_name
 
             FROM doubt_slot ds
 
             LEFT JOIN users u
                 ON u.id = ds.created_by
+
+            LEFT JOIN batch b
+                ON b.id = ds.batch_id
 
             ORDER BY ds.created_at DESC
         `);
@@ -1083,7 +1095,8 @@ export const updateDoubtSlot = async (req, res) => {
             start_time,
             end_time,
             is_all_time,
-            is_active
+            is_active,
+            batch_id
         } = req.body;
 
         if (!isValidId(id)) {
@@ -1123,6 +1136,12 @@ export const updateDoubtSlot = async (req, res) => {
             ? is_active
             : old.is_active;
 
+
+        const batch_assign_id = batch_id !== undefined
+            ? batch_id
+            : old.batch_id;
+
+
         if (!name) {
 
             return res.status(400).json({
@@ -1131,6 +1150,7 @@ export const updateDoubtSlot = async (req, res) => {
             });
 
         }
+
 
         if (![true, false, 0, 1].includes(active)) {
 
@@ -1178,7 +1198,8 @@ export const updateDoubtSlot = async (req, res) => {
                 start_time = ?,
                 end_time = ?,
                 is_all_time = ?,
-                is_active = ?
+                is_active = ?,
+                batch_id = ?
 
             WHERE id = ?
         `, [
@@ -1187,7 +1208,8 @@ export const updateDoubtSlot = async (req, res) => {
             end,
             allTime ? 1 : 0,
             active ? 1 : 0,
-            id
+            id,
+            batch_assign_id,
         ]);
 
         return res.status(200).json({

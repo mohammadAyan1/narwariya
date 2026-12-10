@@ -371,22 +371,68 @@ export const getAllUsers = async (req, res) => {
         const totalUsers = countResult[0].total;
 
         // Get users
+        // const [users] = await db.execute(
+        //     `SELECT
+        //         id,
+        //         name,
+        //         phone,
+        //         email,
+        //         image_url,
+        //         otp_verify,
+        //         role,
+        //         joining_date
+        //      FROM users
+        //      ${whereCondition}
+        //      ORDER BY id DESC
+        //      LIMIT ${perPage} OFFSET ${offset}`,
+        //     values
+        // );
+
+
         const [users] = await db.execute(
             `SELECT
-                id,
-                name,
-                phone,
-                email,
-                image_url,
-                otp_verify,
-                role,
-                joining_date
-             FROM users
-             ${whereCondition}
-             ORDER BY id DESC
-             LIMIT ${perPage} OFFSET ${offset}`,
+        u.id,
+        u.name,
+        u.phone,
+        u.email,
+        u.image_url,
+        u.otp_verify,
+        u.role,
+        u.joining_date,
+
+        -- Shift Details
+        u.shift_id,
+        s.shift_name,
+        s.start_time,
+        s.end_time,
+
+        -- Stage Details
+        u.stages_id,
+        st.stage_name,
+
+        -- Batch Details
+        u.batch_id,
+        b.batch_name
+
+    FROM users AS u
+
+    LEFT JOIN shifts AS s
+        ON u.shift_id = s.id
+
+    LEFT JOIN stages AS st
+        ON u.stages_id = st.id
+
+    LEFT JOIN batch AS b
+        ON u.batch_id = b.id
+
+    ${whereCondition}
+
+    ORDER BY u.id DESC
+
+    LIMIT ${perPage} OFFSET ${offset}`,
             values
         );
+
 
         return res.status(200).json({
             success: true,
