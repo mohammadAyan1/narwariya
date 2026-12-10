@@ -137,9 +137,7 @@ export const registerUser = async (req, res) => {
     }
 };
 
-
-
-// Bul register by admin
+// Bulk register by admin
 export const bulkRegisterUsers = async (req, res) => {
     try {
         const { users } = req.body;
@@ -371,24 +369,6 @@ export const getAllUsers = async (req, res) => {
         const totalUsers = countResult[0].total;
 
         // Get users
-        // const [users] = await db.execute(
-        //     `SELECT
-        //         id,
-        //         name,
-        //         phone,
-        //         email,
-        //         image_url,
-        //         otp_verify,
-        //         role,
-        //         joining_date
-        //      FROM users
-        //      ${whereCondition}
-        //      ORDER BY id DESC
-        //      LIMIT ${perPage} OFFSET ${offset}`,
-        //     values
-        // );
-
-
         const [users] = await db.execute(
             `SELECT
         u.id,
@@ -701,14 +681,22 @@ export const login = async (req, res) => {
 
 // ADMIN LOGIN AS A USER
 export const adminLoginAsUser = async (req, res) => {
+
     let connection;
 
     try {
+
         const { user_id } = req.body;
 
-        await logoutUser(req, res)
+        // Validate user ID
+        if (!user_id || !Number.isInteger(Number(user_id)) || Number(user_id) <= 0) {
+            return res.status(400).json({
+                success: false,
+                message: "Valid user ID is required."
+            });
+        }
 
-        // 3. Check JWT secret
+        // Check JWT secret
         if (!process.env.JWT_SECRET) {
             return res.status(500).json({
                 success: false,
@@ -716,75 +704,77 @@ export const adminLoginAsUser = async (req, res) => {
             });
         }
 
-
+        // Fetch user
         const [existingUsers] = await db.execute(
             `SELECT
-        u.id,
-        u.name,
-        u.email,
-        u.phone,
-        u.password,
-        u.otp_verify,
-        u.image_url,
-        u.role,
-        u.is_deactive,
-        u.joining_date,
+                u.id,
+                u.name,
+                u.email,
+                u.phone,
+                u.otp_verify,
+                u.image_url,
+                u.role,
+                u.is_deactive,
+                u.joining_date,
 
-        s.id AS shift_id,
-        s.shift_name,
-        s.start_time AS shift_start_time,
-        s.end_time AS shift_end_time,
-        s.status AS shift_status,
+                s.id AS shift_id,
+                s.shift_name,
+                s.start_time AS shift_start_time,
+                s.end_time AS shift_end_time,
+                s.status AS shift_status,
 
-        st.id AS stages_id,
-        st.stage_name,
-        st.description AS stage_description
+                st.id AS stages_id,
+                st.stage_name,
+                st.description AS stage_description,
 
-    FROM users u
+                b.id AS batch_id,
+                b.batch_name
 
-    LEFT JOIN shifts s
-        ON u.shift_id = s.id
+            FROM users u
 
-    LEFT JOIN stages st
-        ON u.stages_id = st.id
+            LEFT JOIN shifts s
+                ON u.shift_id = s.id
 
-    WHERE u.id = ?
-    LIMIT 1`,
+            LEFT JOIN stages st
+                ON u.stages_id = st.id
+
+            LEFT JOIN batch b
+                ON u.batch_id = b.id
+
+            WHERE u.id = ?
+
+            LIMIT 1`,
             [user_id]
         );
 
-
-
-        // 5. Check user exists
+        // Check user exists
         if (existingUsers.length === 0) {
             return res.status(404).json({
                 success: false,
-                message: "User not found. Please check your phone number."
+                message: "User not found."
             });
         }
 
         const user = existingUsers[0];
 
-        // 6. Check account deactivation
+        // Check account deactivation
         if (Number(user.is_deactive) === 1) {
             return res.status(403).json({
                 success: false,
-                message: "Your account has been deactivated by admin."
+                message: "User account is deactivated."
             });
         }
 
-
-        // 8. Check OTP verification
+        // Check OTP verification
         if (Number(user.otp_verify) !== 1) {
             return res.status(403).json({
                 success: false,
-                message: "Please verify your phone number first.",
-                otp_verify: false,
-                phone: user.phone
+                message: "User phone number is not verified.",
+                otp_verify: false
             });
         }
 
-        // 9. Generate JWT token
+        // Generate JWT
         const token = jwt.sign(
             {
                 id: user.id,
@@ -796,32 +786,33 @@ export const adminLoginAsUser = async (req, res) => {
             }
         );
 
-        // 10. Start database transaction
+        // Start transaction
         connection = await getHealthyConnection();
 
         await connection.beginTransaction();
 
-        // 11. Update user token
+        // Update token
         await connection.execute(
             `UPDATE users SET token = ? WHERE id = ?`,
             [token, user.id]
         );
 
-        // 12. Save login history
+        // Save login history
         await connection.execute(
             `INSERT INTO users_log (user_id) VALUES (?)`,
             [user.id]
         );
 
+        // Save session
         await connection.execute(
             `INSERT INTO user_sessions (user_id) VALUES (?)`,
             [user.id]
         );
 
-        // 13. Commit transaction
+        // Commit
         await connection.commit();
 
-        // 14. Cookie configuration
+        // Cookie options
         const isProduction = process.env.NODE_ENV === "production";
 
         const cookieOptions = {
@@ -832,13 +823,12 @@ export const adminLoginAsUser = async (req, res) => {
             path: "/"
         };
 
-        // 15. Set HTTP-only cookie
         res.cookie("token", token, cookieOptions);
 
-        // 16. Login successful
         return res.status(200).json({
+
             success: true,
-            message: "Login successful.",
+            message: "Login as user successful.",
 
             user: {
                 id: user.id,
@@ -846,26 +836,35 @@ export const adminLoginAsUser = async (req, res) => {
                 email: user.email,
                 phone: user.phone,
                 role: user.role,
+
                 otp_verify: Boolean(Number(user.otp_verify)),
+
                 image_url: user.image_url,
+
+                joining_date: user.joining_date,
+
                 shift_id: user.shift_id,
                 shift_name: user.shift_name,
-                start_time: user.start_time,
+                start_time: user.shift_start_time,
+                end_time: user.shift_end_time,
                 shift_status: user.shift_status,
-                end_time: user.end_time,
+
                 stages_id: user.stages_id,
                 stage_name: user.stage_name,
-                stage_description: user.stage_description
+                stage_description: user.stage_description,
+
+                batch_id: user.batch_id,
+                batch_name: user.batch_name
             },
+
             token
         });
 
     } catch (error) {
 
-        // Rollback transaction
         await safeRollback(connection);
 
-        console.error("Login Error:", error);
+        console.error("Admin Login As User Error:", error);
 
         return res.status(500).json({
             success: false,
@@ -873,7 +872,9 @@ export const adminLoginAsUser = async (req, res) => {
         });
 
     } finally {
+
         releaseConnection(connection);
+
     }
 };
 
@@ -1344,9 +1345,6 @@ export const updateMyProfile = async (req, res) => {
 
 
 // assign shift and stages
-
-
-
 export const assignUserShiftStages = async (req, res) => {
     try {
 
@@ -1664,11 +1662,6 @@ export const logoutUser = async (req, res) => {
         });
     }
 };
-
-
-
-// ypdate user joining date 
-
 
 
 // ========================================
