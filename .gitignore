@@ -13,6 +13,14 @@ npm-debug.log*
 yarn-debug.log*
 pnpm-debug.log*
 
+
+# Ignore patch files
+*.patch
+
+# Ignore Word documents
+*.doc
+*.docx
+
 # Runtime data
 pids/
 *.pid

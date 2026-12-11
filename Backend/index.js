@@ -823,6 +823,9 @@ CREATE TABLE IF NOT EXISTS batch (
 
         await addColumn("doubt_slot", "batch_id", "INT");
 
+        await addColumn("video_link", "batch_id", "INT")
+        await addColumn("video_link", "video_doc", "TEXT")
+        await addColumn("meet_link", "video_id", "INT")
 
 
 
@@ -896,6 +899,29 @@ CREATE TABLE IF NOT EXISTS batch (
                 ON DELETE RESTRICT`
         );
 
+
+        // video link foreign key with batch
+        await addForeignKeyIfNotExists(
+            "video_link",
+            "fk_video_link",
+            `ALTER TABLE video_link
+                ADD CONSTRAINT fk_video_link
+                FOREIGN KEY (batch_id)
+                REFERENCES batch(id)
+                ON DELETE RESTRICT`
+        );
+
+
+        // meeet link foreign key with video link
+        await addForeignKeyIfNotExists(
+            "meet_link",
+            "fk_meet_link",
+            `ALTER TABLE meet_link
+                ADD CONSTRAINT fk_meet_link
+                FOREIGN KEY (video_id)
+                REFERENCES video_link(id)
+                ON DELETE RESTRICT`
+        );
         const connection = await db.getConnection();
 
         connection.release();

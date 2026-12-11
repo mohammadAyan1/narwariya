@@ -249,6 +249,7 @@ export const createMeetLink = async (req, res) => {
             from_time,
             to_time,
             remark,
+            video_id
         } = req.body;
 
         if (
@@ -257,7 +258,8 @@ export const createMeetLink = async (req, res) => {
             !course_id ||
             !meeting_date ||
             !from_time ||
-            !to_time
+            !to_time ||
+            !video_id
         ) {
             return res.status(400).json({
                 success: false,
@@ -325,10 +327,11 @@ export const createMeetLink = async (req, res) => {
                 meeting_date,
                 from_time,
                 to_time,
-                remark
+                remark,
+                video_id
             )
 
-            VALUES (?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         `, [
             meet_link.trim(),
             batch_id,
@@ -336,7 +339,8 @@ export const createMeetLink = async (req, res) => {
             meeting_date,
             from_time,
             to_time,
-            remark
+            remark,
+            video_id
         ]);
 
         return res.status(201).json({
@@ -350,7 +354,8 @@ export const createMeetLink = async (req, res) => {
                 meeting_date,
                 from_time,
                 to_time,
-                remark
+                remark,
+                video_id
             }
         });
 
@@ -398,12 +403,19 @@ export const getAllMeetLinks = async (req, res) => {
                 ml.remark,
 
                 ml.created_at,
-                ml.updated_at
+                ml.updated_at,
+
+                vl.link AS video_link,
+                vl.description,
+                vl.video_doc
 
             FROM meet_link ml
 
             INNER JOIN batch b
                 ON b.id = ml.batch_id
+
+            INNER JOIN video_link vl
+                ON vl.id = ml.video_id
 
             INNER JOIN course c
                 ON c.id = ml.course_id
@@ -483,11 +495,18 @@ export const getMeetLinkById = async (req, res) => {
                 ml.remark,
                 c.title AS course_title,
                 b.batch_name
+                vl.link AS video_link,
+                vl.description,
+                vl.video_doc
 
             FROM meet_link ml
 
             INNER JOIN course c
                 ON c.id = ml.course_id
+            
+            INNER JOIN video_link vl
+                ON vl.id = ml.video_id
+
 
             INNER JOIN batch b
                 ON b.id = ml.batch_id
@@ -563,12 +582,18 @@ export const getAllMeetLinksAdmin = async (req, res) => {
                 ml.to_time,
                 ml.remark,
                 b.batch_name,
-                c.title AS course_title
+                c.title AS course_title,
+                vl.link AS video_link,
+                vl.description,
+                vl.video_doc
 
             FROM meet_link ml
 
             INNER JOIN batch b
                 ON b.id = ml.batch_id
+
+            INNER JOIN video_link vl
+                ON vl.id = ml.video_id
 
             INNER JOIN course c
                 ON c.id = ml.course_id
@@ -616,7 +641,8 @@ export const updateMeetLink = async (req, res) => {
             meeting_date,
             from_time,
             to_time,
-            remark
+            remark,
+            video_id
         } = req.body;
 
         if (!Number.isInteger(Number(id)) || Number(id) <= 0) {
@@ -647,7 +673,8 @@ export const updateMeetLink = async (req, res) => {
             meeting_date: meeting_date ?? old.meeting_date,
             from_time: from_time ?? old.from_time,
             to_time: to_time ?? old.to_time,
-            remark: remark ?? old.remark
+            remark: remark ?? old.remark,
+            video_id: video_id ?? old.video_id
         };
 
         if (
@@ -657,6 +684,7 @@ export const updateMeetLink = async (req, res) => {
             !newData.meeting_date ||
             !newData.from_time ||
             !newData.to_time ||
+            !newData.video_id ||
             newData.from_time >= newData.to_time
         ) {
             return res.status(400).json({
@@ -675,7 +703,9 @@ export const updateMeetLink = async (req, res) => {
                 meeting_date = ?,
                 from_time = ?,
                 to_time = ?,
-                remark = ?
+                remark = ?,
+                video_id = ?
+
 
             WHERE id = ?
 
@@ -687,6 +717,7 @@ export const updateMeetLink = async (req, res) => {
             newData.from_time,
             newData.to_time,
             newData.remark,
+            newData.video_id,
             id
         ]);
 
