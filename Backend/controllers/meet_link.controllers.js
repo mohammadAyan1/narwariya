@@ -391,7 +391,7 @@ export const getAllMeetLinks = async (req, res) => {
                 ml.course_id,
                 c.title AS course_title,
 
-                ml.meeting_date,
+                DATE_FORMAT(ml.meeting_date, '%Y-%m-%d') AS meeting_date,
                 ml.from_time,
                 ml.to_time,
 
@@ -475,7 +475,7 @@ export const getMeetLinkById = async (req, res) => {
                 ml.meet_link,
                 ml.batch_id,
                 ml.course_id,
-                ml.meeting_date,
+                DATE_FORMAT(ml.meeting_date, '%Y-%m-%d') AS meeting_date,
                 ml.from_time,
                 ml.to_time,
                 ml.remark,
@@ -548,7 +548,16 @@ export const getAllMeetLinksAdmin = async (req, res) => {
         const [result] = await db.execute(`
 
             SELECT
-                ml.*,
+                ml.id,
+                ml.meet_link,
+                ml.created_at,
+                ml.updated_at,
+                ml.batch_id,
+                ml.course_id,
+                DATE_FORMAT(ml.meeting_date, '%Y-%m-%d') AS meeting_date,
+                ml.from_time,
+                ml.to_time,
+                ml.remark,
                 b.batch_name,
                 c.title AS course_title
 
