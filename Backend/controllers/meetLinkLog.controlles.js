@@ -60,9 +60,11 @@ export const createMeetLinkClickLog = async (req, res) => {
 
     AND u.batch_id = ml.batch_id
 
-    AND ml.meeting_date = CURDATE()
-
-    AND CURTIME() BETWEEN ml.from_time AND ml.to_time
+    AND ml.meeting_date >= CURDATE()
+    AND (
+        ml.meeting_date > CURDATE()
+        OR CURTIME() <= ml.to_time
+    )
 
     LIMIT 1
 

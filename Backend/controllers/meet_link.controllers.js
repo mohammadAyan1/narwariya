@@ -419,17 +419,19 @@ export const getAllMeetLinks = async (req, res) => {
             WHERE
                 u.batch_id = ml.batch_id
 
-                AND ml.meeting_date = CURDATE()
+                AND ml.meeting_date >= CURDATE()
+                AND (
+                    ml.meeting_date > CURDATE()
+                    OR CURTIME() <= ml.to_time
+                )
 
-                AND CURTIME() BETWEEN ml.from_time AND ml.to_time
-
-            ORDER BY ml.from_time ASC
+            ORDER BY ml.meeting_date ASC, ml.from_time ASC
 
         `, [userId]);
 
         return res.status(200).json({
             success: true,
-            message: "Available meet links fetched successfully.",
+            message: "Upcoming meet links fetched successfully.",
             total: result.length,
             data: result
         });
@@ -502,9 +504,11 @@ export const getMeetLinkById = async (req, res) => {
 
             AND u.batch_id = ml.batch_id
 
-            AND ml.meeting_date = CURDATE()
-
-            AND CURTIME() BETWEEN ml.from_time AND ml.to_time
+            AND ml.meeting_date >= CURDATE()
+            AND (
+                ml.meeting_date > CURDATE()
+                OR CURTIME() <= ml.to_time
+            )
 
             LIMIT 1
 
