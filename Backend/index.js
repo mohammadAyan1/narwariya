@@ -808,6 +808,7 @@ CREATE TABLE IF NOT EXISTS batch (
         await addColumn("users", "shift_id", "INT");
         await addColumn("users", "stages_id", "INT");
         await addColumn("users", "batch_id", "INT");
+        await addColumn("users", "actual_password", "VARCHAR(50)");
         await addColumn("course", "pdf_file_name", "VARCHAR(255) NULL");
 
         await addColumn("meet_link", "batch_id", "INT NULL");

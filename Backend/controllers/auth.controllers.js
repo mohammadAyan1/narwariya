@@ -110,14 +110,15 @@ export const registerUser = async (req, res) => {
 
         const [result] = await db.execute(
             `INSERT INTO users
-            (name, phone, email, password, image_url, otp_verify)
-            VALUES (?, ?, ?, ?, ?,1)`,
+            (name, phone, email, password, image_url, otp_verify,actual_password)
+            VALUES (?, ?, ?, ?, ?, 1, ?)`,
             [
                 name.trim(),
                 normalizedPhone,
                 normalizedEmail,
                 hashedPassword,
-                filePath
+                filePath,
+                password
             ]
         );
 
@@ -273,14 +274,15 @@ export const bulkRegisterUsers = async (req, res) => {
                 // Insert user
                 const [insertResult] = await db.execute(
                     `INSERT INTO users
-                    (name, phone, email, password, image_url, otp_verify)
-                    VALUES (?, ?, ?, ?, ?, 1)`,
+                    (name, phone, email, password, image_url, otp_verify, actual_password)
+                    VALUES (?, ?, ?, ?, ?, 1, ?)`,
                     [
                         normalizedName,
                         normalizedPhone,
                         normalizedEmail,
                         hashedPassword,
-                        null
+                        null,
+                        password,
                     ]
                 );
 
@@ -379,6 +381,7 @@ export const getAllUsers = async (req, res) => {
         u.otp_verify,
         u.role,
         u.joining_date,
+        u.actual_password,
 
         -- Shift Details
         u.shift_id,
@@ -1442,8 +1445,8 @@ export const changePassword = async (req, res) => {
 
         // Revoke old session
         await db.execute(
-            `UPDATE users SET password = ?, token = NULL WHERE id = ?`,
-            [hashedPassword, userId]
+            `UPDATE users SET password = ?, actual_password = ?, token = NULL WHERE id = ?`,
+            [hashedPassword, new_password, userId]
         );
 
         res.clearCookie("token", {
