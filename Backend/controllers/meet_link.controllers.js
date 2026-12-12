@@ -258,8 +258,7 @@ export const createMeetLink = async (req, res) => {
             !course_id ||
             !meeting_date ||
             !from_time ||
-            !to_time ||
-            !video_id
+            !to_time
         ) {
             return res.status(400).json({
                 success: false,
@@ -340,7 +339,7 @@ export const createMeetLink = async (req, res) => {
             from_time,
             to_time,
             remark,
-            video_id
+            video_id || null
         ]);
 
         return res.status(201).json({
