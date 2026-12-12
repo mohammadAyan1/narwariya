@@ -10134,3 +10134,9 @@ index 0000000..b9c09e3
 ++// meetLinkRoutes.get(
 ++//     "/:i
 \ No newline at end of file
+
+
+
+
+# git add -N .
+# git diff HEAD --binary > all_changes.patch
