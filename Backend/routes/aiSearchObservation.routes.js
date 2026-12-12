@@ -2,7 +2,7 @@ import express from "express";
 
 import requiredAuth from "../middlewares/auth.js";
 import { authorization } from "../middlewares/authorization.js";
-
+import observationUpload from "../middlewares/observationUpload.js";
 import {
     createObservation,
     getMyObservations,
@@ -23,6 +23,7 @@ const router = express.Router();
 router.post(
     "/create",
     requiredAuth,
+    observationUpload.array("images", 10),
     createObservation
 );
 

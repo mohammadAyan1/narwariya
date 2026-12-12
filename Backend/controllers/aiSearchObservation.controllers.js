@@ -1,4 +1,6 @@
 import db from "../configs/db.js";
+import fs from "fs";
+import path from "path";
 
 // ==========================================
 // HELPER: FIND OBSERVATION BY ID
@@ -19,8 +21,189 @@ const findObservationById = async (id) => {
 // USER + ADMIN
 // ==========================================
 
+// export const createObservation = async (req, res) => {
+//     try {
+//         const {
+//             user_id,
+//             query_id,
+
+//             exact_search_query,
+//             response_language,
+//             observation_date,
+//             observation_time,
+//             search_session,
+//             ai_answer_format,
+
+//             recommendations_provided,
+//             ai_answer_summary,
+
+//             cited_sources,
+//             factual_accuracy_check,
+//             source_verification_notes,
+//             competitor_other_brand_mentions,
+//             additional_observations,
+//             evidence_screenshot_url,
+
+//             observation_confirmed
+//         } = req.body;
+
+//         // Required fields validation
+//         if (
+//             !query_id ||
+//             !exact_search_query ||
+//             !response_language ||
+//             !observation_date ||
+//             !observation_time ||
+//             !ai_answer_summary
+//         ) {
+//             return res.status(400).json({
+//                 success: false,
+//                 message: "Please provide all required fields."
+//             });
+//         }
+
+//         // Admin can select user_id.
+//         // Normal user can only create for himself.
+//         const isAdmin = req.user.role === "ADMIN";
+
+//         const finalUserId = isAdmin
+//             ? (user_id || req.user.id)
+//             : req.user.id;
+
+//         // Check whether query exists
+//         const [queryRows] = await db.query(
+//             "SELECT id FROM `query` WHERE id = ?",
+//             [query_id]
+//         );
+
+//         if (queryRows.length === 0) {
+//             return res.status(404).json({
+//                 success: false,
+//                 message: "Query not found."
+//             });
+//         }
+
+//         // Check whether user exists
+//         const [userRows] = await db.query(
+//             "SELECT id FROM users WHERE id = ?",
+//             [finalUserId]
+//         );
+
+//         if (userRows.length === 0) {
+//             return res.status(404).json({
+//                 success: false,
+//                 message: "User not found."
+//             });
+//         }
+
+//         // Prevent duplicate observation for same user and query
+//         const [existing] = await db.query(
+//             `SELECT id
+//              FROM ai_search_observations
+//              WHERE user_id = ? AND query_id = ?`,
+//             [finalUserId, query_id]
+//         );
+
+//         if (existing.length > 0) {
+//             return res.status(409).json({
+//                 success: false,
+//                 message: "Observation already submitted for this query."
+//             });
+//         }
+
+//         const sql = `
+//             INSERT INTO ai_search_observations (
+//                 user_id,
+//                 query_id,
+//                 exact_search_query,
+//                 response_language,
+//                 observation_date,
+//                 observation_time,
+//                 search_session,
+//                 ai_answer_format,
+//                 recommendations_provided,
+//                 ai_answer_summary,
+//                 cited_sources,
+//                 factual_accuracy_check,
+//                 source_verification_notes,
+//                 competitor_other_brand_mentions,
+//                 additional_observations,
+//                 evidence_screenshot_url,
+//                 observation_confirmed
+//             )
+//             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+//         `;
+
+//         const values = [
+//             finalUserId,
+//             query_id,
+//             exact_search_query,
+//             response_language,
+//             observation_date,
+//             observation_time,
+//             search_session || null,
+//             ai_answer_format || null,
+//             recommendations_provided ?? false,
+//             ai_answer_summary,
+//             cited_sources || "NOT_CHECKED",
+//             factual_accuracy_check || "NOT_CHECKED",
+//             source_verification_notes || null,
+//             competitor_other_brand_mentions || null,
+//             additional_observations || null,
+//             evidence_screenshot_url || null,
+//             observation_confirmed ?? false
+//         ];
+
+//         const [result] = await db.query(sql, values);
+
+//         const observation = await findObservationById(result.insertId);
+
+//         return res.status(201).json({
+//             success: true,
+//             message: "Observation created successfully.",
+//             data: observation
+//         });
+
+//     } catch (error) {
+//         console.error("Create Observation Error:", error);
+
+//         return res.status(500).json({
+//             success: false,
+//             message: "Internal server error.",
+//             error: error.message
+//         });
+//     }
+// };
+
+
+
+
+// ========================================
+// HELPER: DELETE UPLOADED FILES
+// ========================================
+
+const deleteUploadedFiles = (files = []) => {
+
+    files.forEach((file) => {
+
+        if (fs.existsSync(file.path)) {
+            fs.unlinkSync(file.path);
+        }
+
+    });
+
+};
+
+
+// ========================================
+// CREATE OBSERVATION
+// ========================================
 export const createObservation = async (req, res) => {
+
+    const uploadedFiles = req.files || [];
+
     try {
+
         const {
             user_id,
             query_id,
@@ -40,12 +223,16 @@ export const createObservation = async (req, res) => {
             source_verification_notes,
             competitor_other_brand_mentions,
             additional_observations,
-            evidence_screenshot_url,
 
             observation_confirmed
+
         } = req.body;
 
-        // Required fields validation
+
+        // ========================================
+        // REQUIRED VALIDATION
+        // ========================================
+
         if (
             !query_id ||
             !exact_search_query ||
@@ -54,123 +241,286 @@ export const createObservation = async (req, res) => {
             !observation_time ||
             !ai_answer_summary
         ) {
+
+            deleteUploadedFiles(uploadedFiles);
+
             return res.status(400).json({
+
                 success: false,
+
                 message: "Please provide all required fields."
+
             });
+
         }
 
-        // Admin can select user_id.
-        // Normal user can only create for himself.
+
+        // ========================================
+        // USER ID VALIDATION
+        // ========================================
+
         const isAdmin = req.user.role === "ADMIN";
 
         const finalUserId = isAdmin
             ? (user_id || req.user.id)
             : req.user.id;
 
-        // Check whether query exists
+
+        // ========================================
+        // CHECK QUERY EXISTS
+        // ========================================
+
         const [queryRows] = await db.query(
+
             "SELECT id FROM `query` WHERE id = ?",
+
             [query_id]
+
         );
+
 
         if (queryRows.length === 0) {
+
+            deleteUploadedFiles(uploadedFiles);
+
             return res.status(404).json({
+
                 success: false,
+
                 message: "Query not found."
+
             });
+
         }
 
-        // Check whether user exists
+
+        // ========================================
+        // CHECK USER EXISTS
+        // ========================================
+
         const [userRows] = await db.query(
+
             "SELECT id FROM users WHERE id = ?",
+
             [finalUserId]
+
         );
+
 
         if (userRows.length === 0) {
+
+            deleteUploadedFiles(uploadedFiles);
+
             return res.status(404).json({
+
                 success: false,
+
                 message: "User not found."
+
             });
+
         }
 
-        // Prevent duplicate observation for same user and query
+
+        // ========================================
+        // CHECK DUPLICATE OBSERVATION
+        // ========================================
+
         const [existing] = await db.query(
+
             `SELECT id
              FROM ai_search_observations
-             WHERE user_id = ? AND query_id = ?`,
+             WHERE user_id = ?
+    AND query_id = ? `,
+
             [finalUserId, query_id]
+
         );
 
+
         if (existing.length > 0) {
+
+            deleteUploadedFiles(uploadedFiles);
+
             return res.status(409).json({
+
                 success: false,
+
                 message: "Observation already submitted for this query."
+
             });
+
         }
 
+
+        // ========================================
+        // IMAGE URLS
+        // ========================================
+
+        const imageUrls = uploadedFiles.map((file) => {
+
+            return `/ uploads / observations / ${file.filename} `;
+
+        });
+
+
+        // ========================================
+        // CONVERT BOOLEAN VALUES
+        // ========================================
+
+        const toBoolean = (value) => {
+
+            if (typeof value === "boolean") {
+                return value;
+            }
+
+            return value === "true" || value === "1";
+
+        };
+
+
+        // ========================================
+        // INSERT OBSERVATION
+        // ========================================
+
         const sql = `
-            INSERT INTO ai_search_observations (
-                user_id,
-                query_id,
-                exact_search_query,
-                response_language,
-                observation_date,
-                observation_time,
-                search_session,
-                ai_answer_format,
-                recommendations_provided,
-                ai_answer_summary,
-                cited_sources,
-                factual_accuracy_check,
-                source_verification_notes,
-                competitor_other_brand_mentions,
-                additional_observations,
-                evidence_screenshot_url,
-                observation_confirmed
-            )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        `;
+
+            INSERT INTO ai_search_observations(
+
+        user_id,
+        query_id,
+
+        exact_search_query,
+        response_language,
+
+        observation_date,
+        observation_time,
+
+        search_session,
+        ai_answer_format,
+
+        recommendations_provided,
+        ai_answer_summary,
+
+        cited_sources,
+        factual_accuracy_check,
+
+        source_verification_notes,
+
+        competitor_other_brand_mentions,
+
+        additional_observations,
+
+        evidence_screenshot_urls,
+
+        observation_confirmed
+
+    )
+
+VALUES(
+
+                ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+                ?, ?, ?, ?, ?, ?, ?
+
+)
+
+    `;
+
 
         const values = [
+
             finalUserId,
             query_id,
+
             exact_search_query,
             response_language,
+
             observation_date,
             observation_time,
+
             search_session || null,
             ai_answer_format || null,
-            recommendations_provided ?? false,
+
+            toBoolean(recommendations_provided),
+
             ai_answer_summary,
+
             cited_sources || "NOT_CHECKED",
+
             factual_accuracy_check || "NOT_CHECKED",
+
             source_verification_notes || null,
+
             competitor_other_brand_mentions || null,
+
             additional_observations || null,
-            evidence_screenshot_url || null,
-            observation_confirmed ?? false
+
+            imageUrls.length > 0
+                ? JSON.stringify(imageUrls)
+                : null,
+
+            toBoolean(observation_confirmed)
+
         ];
+
 
         const [result] = await db.query(sql, values);
 
-        const observation = await findObservationById(result.insertId);
+
+        // ========================================
+        // FETCH CREATED OBSERVATION
+        // ========================================
+
+        const observation = await findObservationById(
+            result.insertId
+        );
+
+
+        // ========================================
+        // SUCCESS RESPONSE
+        // ========================================
 
         return res.status(201).json({
+
             success: true,
+
             message: "Observation created successfully.",
-            data: observation
+
+            data: {
+
+                ...observation,
+
+                evidence_screenshot_urls: imageUrls
+
+            }
+
         });
+
 
     } catch (error) {
-        console.error("Create Observation Error:", error);
+
+        console.error(
+            "Create Observation Error:",
+            error
+        );
+
+
+        // Delete uploaded files if DB operation fails
+        deleteUploadedFiles(uploadedFiles);
+
 
         return res.status(500).json({
+
             success: false,
+
             message: "Internal server error.",
+
             error: error.message
+
         });
+
     }
+
 };
 
 
@@ -178,21 +528,20 @@ export const createObservation = async (req, res) => {
 // 2. GET MY OBSERVATIONS
 // USER + ADMIN
 // ==========================================
-
 export const getMyObservations = async (req, res) => {
     try {
         const userId = req.user.id;
 
         const [rows] = await db.query(
             `
-            SELECT
-                a.*,
-                u.name AS user_name
+SELECT
+a.*,
+    u.name AS user_name
             FROM ai_search_observations a
             LEFT JOIN users u ON u.id = a.user_id
             WHERE a.user_id = ?
-            ORDER BY a.created_at DESC
-            `,
+    ORDER BY a.created_at DESC
+        `,
             [userId]
         );
 
@@ -224,9 +573,9 @@ export const getAllObservations = async (req, res) => {
     try {
         const [rows] = await db.query(
             `
-            SELECT
-                a.*,
-                u.name AS user_name
+SELECT
+a.*,
+    u.name AS user_name
             FROM ai_search_observations a
             LEFT JOIN users u ON u.id = a.user_id
             ORDER BY a.created_at DESC

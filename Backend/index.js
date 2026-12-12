@@ -828,6 +828,8 @@ CREATE TABLE IF NOT EXISTS batch (
         await addColumn("meet_link", "video_id", "INT")
 
 
+        await addColumn("ai_search_observations", "evidence_screenshot_urls", "JSON NULL")
+
 
         const addForeignKeyIfNotExists = async (
             tableName,
