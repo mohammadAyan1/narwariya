@@ -413,7 +413,7 @@ export const getAllMeetLinks = async (req, res) => {
             INNER JOIN batch b
                 ON b.id = ml.batch_id
 
-            INNER JOIN video_link vl
+            LEFT JOIN video_link vl
                 ON vl.id = ml.video_id
 
             INNER JOIN course c
@@ -503,7 +503,7 @@ export const getMeetLinkById = async (req, res) => {
             INNER JOIN course c
                 ON c.id = ml.course_id
             
-            INNER JOIN video_link vl
+            LEFT JOIN video_link vl
                 ON vl.id = ml.video_id
 
 
@@ -591,7 +591,7 @@ export const getAllMeetLinksAdmin = async (req, res) => {
             INNER JOIN batch b
                 ON b.id = ml.batch_id
 
-            INNER JOIN video_link vl
+            LEFT JOIN video_link vl
                 ON vl.id = ml.video_id
 
             INNER JOIN course c
@@ -683,7 +683,6 @@ export const updateMeetLink = async (req, res) => {
             !newData.meeting_date ||
             !newData.from_time ||
             !newData.to_time ||
-            !newData.video_id ||
             newData.from_time >= newData.to_time
         ) {
             return res.status(400).json({
