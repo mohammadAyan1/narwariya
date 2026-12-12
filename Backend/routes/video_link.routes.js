@@ -56,6 +56,7 @@ videoLInkRoutes.put(
     "/:id",
     requiredAuth,
     authorization,
+    courseUpload,
     updateVideoLink
 );
 
