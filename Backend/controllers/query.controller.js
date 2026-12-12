@@ -1376,6 +1376,7 @@ export const reworkQuery = async (req, res) => {
 // 3. ADMIN GET QUERY STATUS HISTORY
 // ========================================
 
+
 export const getQueryStatusHistory = async (req, res) => {
 
     try {
@@ -1385,10 +1386,19 @@ export const getQueryStatusHistory = async (req, res) => {
             limit = 10,
             query_id,
             user_id,
+            changed_by_user_id,
             status
         } = req.query;
 
-        const currentPage = Math.max(1, parseInt(page) || 1);
+
+        // ========================================
+        // PAGINATION
+        // ========================================
+
+        const currentPage = Math.max(
+            1,
+            parseInt(page) || 1
+        );
 
         const pageLimit = Math.min(
             100,
@@ -1397,61 +1407,304 @@ export const getQueryStatusHistory = async (req, res) => {
 
         const offset = (currentPage - 1) * pageLimit;
 
+
+        // ========================================
+        // VALIDATE QUERY ID
+        // ========================================
+
+        if (query_id && !isValidId(query_id)) {
+
+            return res.status(400).json({
+                success: false,
+                message: "Invalid query_id."
+            });
+
+        }
+
+
+        // ========================================
+        // VALIDATE USER ID
+        // ========================================
+
+        if (user_id && !isValidId(user_id)) {
+
+            return res.status(400).json({
+                success: false,
+                message: "Invalid user_id."
+            });
+
+        }
+
+
+        // ========================================
+        // VALIDATE CHANGED BY USER ID
+        // ========================================
+
+        if (
+            changed_by_user_id &&
+            !isValidId(changed_by_user_id)
+        ) {
+
+            return res.status(400).json({
+                success: false,
+                message: "Invalid changed_by_user_id."
+            });
+
+        }
+
+
+        // ========================================
+        // VALIDATE STATUS
+        // ========================================
+
+        const allowedStatuses = [
+            "PENDING",
+            "ASSIGNED",
+            "STARTED",
+            "CONTINUE",
+            "SUBMITTED",
+            "COMPLETED",
+            "REWORK"
+        ];
+
+        if (
+            status &&
+            !allowedStatuses.includes(status.toUpperCase())
+        ) {
+
+            return res.status(400).json({
+                success: false,
+                message: "Invalid status.",
+                allowedStatuses
+            });
+
+        }
+
+
+        // ========================================
+        // 1. OVERALL QUERY STATISTICS
+        // ========================================
+
+        const [overallStats] = await db.execute(`
+
+            SELECT
+
+                COUNT(*) AS total_queries,
+
+                SUM(
+                    CASE
+                        WHEN user_id IS NOT NULL THEN 1
+                        ELSE 0
+                    END
+                ) AS assigned_queries,
+
+                SUM(
+                    CASE
+                        WHEN user_id IS NULL THEN 1
+                        ELSE 0
+                    END
+                ) AS unassigned_queries
+
+            FROM \`query\`
+
+        `);
+
+
+        // ========================================
+        // 2. USER WISE QUERY STATISTICS
+        // ========================================
+
+        let userStats = null;
+
+        if (user_id) {
+
+            const [stats] = await db.execute(`
+
+                SELECT
+
+                    COUNT(*) AS total_assigned,
+
+                    SUM(
+                        CASE
+                            WHEN status = 'ASSIGNED' THEN 1
+                            ELSE 0
+                        END
+                    ) AS assigned,
+
+                    SUM(
+                        CASE
+                            WHEN status = 'STARTED' THEN 1
+                            ELSE 0
+                        END
+                    ) AS started,
+
+                    SUM(
+                        CASE
+                            WHEN status = 'CONTINUE' THEN 1
+                            ELSE 0
+                        END
+                    ) AS \`continue\`,
+
+                    SUM(
+                        CASE
+                            WHEN status = 'SUBMITTED' THEN 1
+                            ELSE 0
+                        END
+                    ) AS submitted,
+
+                    SUM(
+                        CASE
+                            WHEN status = 'COMPLETED' THEN 1
+                            ELSE 0
+                        END
+                    ) AS completed,
+
+                    SUM(
+                        CASE
+                            WHEN status = 'REWORK' THEN 1
+                            ELSE 0
+                        END
+                    ) AS rework,
+
+                    SUM(
+                        CASE
+                            WHEN status = 'PENDING' THEN 1
+                            ELSE 0
+                        END
+                    ) AS pending
+
+                FROM \`query\`
+
+                WHERE user_id = ?
+
+            `, [user_id]);
+
+
+            userStats = {
+                user_id: Number(user_id),
+
+                total_assigned: Number(
+                    stats[0].total_assigned || 0
+                ),
+
+                assigned: Number(
+                    stats[0].assigned || 0
+                ),
+
+                started: Number(
+                    stats[0].started || 0
+                ),
+
+                continue: Number(
+                    stats[0].continue || 0
+                ),
+
+                submitted: Number(
+                    stats[0].submitted || 0
+                ),
+
+                completed: Number(
+                    stats[0].completed || 0
+                ),
+
+                rework: Number(
+                    stats[0].rework || 0
+                ),
+
+                pending: Number(
+                    stats[0].pending || 0
+                )
+            };
+
+        }
+
+
+        // ========================================
+        // 3. HISTORY FILTERS
+        // ========================================
+
         let whereConditions = [];
+
         let values = [];
+
 
         // Filter by query ID
         if (query_id) {
 
-            if (!isValidId(query_id)) {
-                return res.status(400).json({
-                    success: false,
-                    message: "Invalid query_id."
-                });
-            }
-
             whereConditions.push("h.query_id = ?");
+
             values.push(query_id);
+
         }
 
-        // Filter by Admin/User who changed status
+
+        // Filter by assigned employee
         if (user_id) {
 
-            if (!isValidId(user_id)) {
-                return res.status(400).json({
-                    success: false,
-                    message: "Invalid user_id."
-                });
-            }
+            whereConditions.push("q.user_id = ?");
+
+            values.push(user_id);
+
+        }
+
+
+        // Filter by user who changed status
+        if (changed_by_user_id) {
 
             whereConditions.push("h.user_id = ?");
-            values.push(user_id);
+
+            values.push(changed_by_user_id);
+
         }
+
 
         // Filter by status
         if (status) {
 
             whereConditions.push("h.status = ?");
+
             values.push(status.toUpperCase());
+
         }
 
+
         const whereClause = whereConditions.length
+
             ? `WHERE ${whereConditions.join(" AND ")}`
+
             : "";
 
-        // Get total records
-        const [countResult] = await db.execute(
-            `SELECT COUNT(*) AS total
-             FROM query_status_history h
-             ${whereClause}`,
-            values
+
+        // ========================================
+        // 4. TOTAL HISTORY RECORDS
+        // ========================================
+
+        const [countResult] = await db.execute(`
+
+            SELECT COUNT(*) AS total
+
+            FROM query_status_history h
+
+            LEFT JOIN \`query\` q
+                ON q.id = h.query_id
+
+            ${whereClause}
+
+        `, values);
+
+
+        const totalRecords = Number(
+            countResult[0].total || 0
         );
 
-        const totalRecords = countResult[0].total;
 
-        // Get history with user and query details
-        const [history] = await db.execute(
-            `SELECT
+        // ========================================
+        // 5. GET QUERY STATUS HISTORY
+        // ========================================
+
+        const [history] = await db.execute(`
+
+            SELECT
 
                 h.id AS history_id,
 
@@ -1461,54 +1714,127 @@ export const getQueryStatusHistory = async (req, res) => {
 
                 h.created_at AS status_changed_at,
 
-                -- Admin who changed status
-                admin.id AS admin_id,
-                admin.name AS admin_name,
-                admin.email AS admin_email,
-                admin.role AS admin_role,
+
+                -- User who changed status
+
+                admin.id AS changed_by_id,
+
+                admin.name AS changed_by_name,
+
+                admin.email AS changed_by_email,
+
+                admin.role AS changed_by_role,
+
+
+                -- Assigned employee
+
+                assigned_user.id AS assigned_user_id,
+
+                assigned_user.name AS assigned_user_name,
+
+                assigned_user.email AS assigned_user_email,
+
 
                 -- Original query owner
+
                 query_user.id AS query_user_id,
+
                 query_user.name AS query_user_name,
+
                 query_user.email AS query_user_email,
 
+
                 -- Query details
+
                 q.employee_id,
+
                 q.assignment_id,
+
                 q.assigned_category,
+
                 q.subcategory,
+
                 q.search_target_region,
+
                 q.ai_platform,
+
                 q.query AS query_details,
+
                 q.status AS current_query_status,
+
                 q.created_at AS query_created_at,
+
                 q.updated_at AS query_updated_at
 
-             FROM query_status_history h
 
-             LEFT JOIN users admin
+            FROM query_status_history h
+
+
+            LEFT JOIN users admin
                 ON admin.id = h.user_id
 
-             LEFT JOIN \`query\` q
+
+            LEFT JOIN \`query\` q
                 ON q.id = h.query_id
 
-             LEFT JOIN users query_user
+
+            LEFT JOIN users assigned_user
+                ON assigned_user.id = q.user_id
+
+
+            LEFT JOIN users query_user
                 ON query_user.id = q.user_id
 
-             ${whereClause}
 
-             ORDER BY h.created_at DESC, h.id DESC
+            ${whereClause}
 
-             LIMIT ? OFFSET ?`,
 
-            [...values, pageLimit, offset]
-        );
+            ORDER BY
+                h.created_at DESC,
+                h.id DESC
+
+
+            LIMIT ? OFFSET ?
+
+        `, [...values, pageLimit, offset]);
+
+
+        // ========================================
+        // 6. FINAL RESPONSE
+        // ========================================
 
         return res.status(200).json({
 
             success: true,
 
             message: "Query status history fetched successfully.",
+
+
+            // Overall statistics
+
+            overall_statistics: {
+
+                total_queries: Number(
+                    overallStats[0].total_queries || 0
+                ),
+
+                assigned_queries: Number(
+                    overallStats[0].assigned_queries || 0
+                ),
+
+                unassigned_queries: Number(
+                    overallStats[0].unassigned_queries || 0
+                )
+
+            },
+
+
+            // Employee statistics
+
+            user_statistics: userStats,
+
+
+            // Pagination
 
             pagination: {
 
@@ -1524,13 +1850,20 @@ export const getQueryStatusHistory = async (req, res) => {
 
             },
 
+
+            // History records
+
             data: history
 
         });
 
+
     } catch (error) {
 
-        console.error("GET QUERY HISTORY ERROR:", error);
+        console.error(
+            "GET QUERY HISTORY ERROR:",
+            error
+        );
 
         return res.status(500).json({
 
@@ -1543,3 +1876,171 @@ export const getQueryStatusHistory = async (req, res) => {
     }
 
 };
+
+// export const getQueryStatusHistory = async (req, res) => {
+
+//     try {
+
+//         const {
+//             page = 1,
+//             limit = 10,
+//             query_id,
+//             user_id,
+//             status
+//         } = req.query;
+
+//         const currentPage = Math.max(1, parseInt(page) || 1);
+
+//         const pageLimit = Math.min(
+//             100,
+//             Math.max(1, parseInt(limit) || 10)
+//         );
+
+//         const offset = (currentPage - 1) * pageLimit;
+
+//         let whereConditions = [];
+//         let values = [];
+
+//         // Filter by query ID
+//         if (query_id) {
+
+//             if (!isValidId(query_id)) {
+//                 return res.status(400).json({
+//                     success: false,
+//                     message: "Invalid query_id."
+//                 });
+//             }
+
+//             whereConditions.push("h.query_id = ?");
+//             values.push(query_id);
+//         }
+
+//         // Filter by Admin/User who changed status
+//         if (user_id) {
+
+//             if (!isValidId(user_id)) {
+//                 return res.status(400).json({
+//                     success: false,
+//                     message: "Invalid user_id."
+//                 });
+//             }
+
+//             whereConditions.push("h.user_id = ?");
+//             values.push(user_id);
+//         }
+
+//         // Filter by status
+//         if (status) {
+
+//             whereConditions.push("h.status = ?");
+//             values.push(status.toUpperCase());
+//         }
+
+//         const whereClause = whereConditions.length
+//             ? `WHERE ${whereConditions.join(" AND ")}`
+//             : "";
+
+//         // Get total records
+//         const [countResult] = await db.execute(
+//             `SELECT COUNT(*) AS total
+//              FROM query_status_history h
+//              ${whereClause}`,
+//             values
+//         );
+
+//         const totalRecords = countResult[0].total;
+
+//         // Get history with user and query details
+//         const [history] = await db.execute(
+//             `SELECT
+
+//                 h.id AS history_id,
+
+//                 h.query_id,
+
+//                 h.status AS changed_status,
+
+//                 h.created_at AS status_changed_at,
+
+//                 -- Admin who changed status
+//                 admin.id AS admin_id,
+//                 admin.name AS admin_name,
+//                 admin.email AS admin_email,
+//                 admin.role AS admin_role,
+
+//                 -- Original query owner
+//                 query_user.id AS query_user_id,
+//                 query_user.name AS query_user_name,
+//                 query_user.email AS query_user_email,
+
+//                 -- Query details
+//                 q.employee_id,
+//                 q.assignment_id,
+//                 q.assigned_category,
+//                 q.subcategory,
+//                 q.search_target_region,
+//                 q.ai_platform,
+//                 q.query AS query_details,
+//                 q.status AS current_query_status,
+//                 q.created_at AS query_created_at,
+//                 q.updated_at AS query_updated_at
+
+//              FROM query_status_history h
+
+//              LEFT JOIN users admin
+//                 ON admin.id = h.user_id
+
+//              LEFT JOIN \`query\` q
+//                 ON q.id = h.query_id
+
+//              LEFT JOIN users query_user
+//                 ON query_user.id = q.user_id
+
+//              ${whereClause}
+
+//              ORDER BY h.created_at DESC, h.id DESC
+
+//              LIMIT ? OFFSET ?`,
+
+//             [...values, pageLimit, offset]
+//         );
+
+//         return res.status(200).json({
+
+//             success: true,
+
+//             message: "Query status history fetched successfully.",
+
+//             pagination: {
+
+//                 currentPage,
+
+//                 limit: pageLimit,
+
+//                 totalRecords,
+
+//                 totalPages: Math.ceil(
+//                     totalRecords / pageLimit
+//                 )
+
+//             },
+
+//             data: history
+
+//         });
+
+//     } catch (error) {
+
+//         console.error("GET QUERY HISTORY ERROR:", error);
+
+//         return res.status(500).json({
+
+//             success: false,
+
+//             message: "Unable to fetch query status history."
+
+//         });
+
+//     }
+
+// };
