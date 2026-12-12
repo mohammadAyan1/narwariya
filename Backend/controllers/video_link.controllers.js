@@ -87,7 +87,7 @@ export const getAllVideoLinkForUser = async (req, res) => {
                 vl.description,
                 vl.video_doc,
                 vl.created_at,
-                vl.updated_at
+                vl.updated_at,
                 b.batch_name,
                 b.id AS batch_id
             FROM video_link vl
