@@ -382,6 +382,7 @@ export const getAllUsers = async (req, res) => {
         u.role,
         u.joining_date,
         u.actual_password,
+        u.is_deactive,
 
         -- Shift Details
         u.shift_id,
