@@ -35,6 +35,10 @@ import doubtRoutes from "./routes/doubt.routes.js";
 import batchRoutes from "./routes/batch.routes.js";
 
 
+
+
+import aiObservationComparisonRoutes
+    from "./routes/aiObservationComparison.routes.js";
 const app = express();
 
 const PORT = process.env.PORT || 3000;
@@ -95,10 +99,7 @@ app.use(
 
 app.use("/api/report", userReportRoutes);//
 app.use("/api/query", queryRoutes);
-app.use(
-    "/api/ai-search-observations",
-    aiSearchObservationRoutes
-);
+
 app.use("/api/stages", stageRoutes);
 app.use("/api/shifts", shiftRoutes);
 app.use(
@@ -112,9 +113,21 @@ app.use(
 app.use("/api/attendance", attendanceRoutes);
 
 
-// NEW
+
 app.use("/api/doubt", doubtRoutes);
 app.use("/api/batch", batchRoutes);
+
+// NEW
+app.use(
+    "/api/ai-observation-comparisons",
+    aiObservationComparisonRoutes
+);
+
+
+app.use(
+    "/api/ai-search-observations",
+    aiSearchObservationRoutes
+);
 
 // ========================================
 // ERROR HANDLER
@@ -798,6 +811,173 @@ CREATE TABLE IF NOT EXISTS batch (
 )            
             `)
 
+        // -- =========================================
+        //     --1. MAIN OBSERVATION TABLE
+        // -- =========================================
+
+        await db.execute(`
+            
+
+CREATE TABLE IF NOT EXISTS ai_observation_runs (
+
+    id INT AUTO_INCREMENT PRIMARY KEY,
+
+    user_id INT NOT NULL,
+
+    query_id INT NULL,
+
+    employee_id VARCHAR(50) NOT NULL,
+
+    assignment_id VARCHAR(100) NOT NULL,
+
+    ai_platform_1 VARCHAR(50) NOT NULL,
+
+    ai_platform_2 VARCHAR(50) NOT NULL,
+
+    -- SECTION B
+
+    exact_search_query TEXT NOT NULL,
+
+    response_language VARCHAR(50) NOT NULL,
+
+    observation_date DATE NOT NULL,
+
+    observation_time TIME NOT NULL,
+
+    search_session VARCHAR(100),
+
+    ai_answer_format VARCHAR(100),
+
+    -- SECTION D
+
+    system_suggested_action VARCHAR(100),
+
+    candidate_final_action VARCHAR(100),
+
+    comparison_outcome TEXT,
+
+    -- SECTION E
+
+    research_reference_number VARCHAR(100),
+
+    nature_of_research VARCHAR(150),
+
+    search_objective VARCHAR(150),
+
+    industry_sector VARCHAR(150),
+
+    subject_of_analysis VARCHAR(150),
+
+    primary_ai_platform VARCHAR(50),
+
+    secondary_ai_platform VARCHAR(50),
+
+    research_question TEXT,
+
+    observation_confirmed BOOLEAN DEFAULT FALSE,
+
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        ON UPDATE CURRENT_TIMESTAMP,
+
+    FOREIGN KEY (user_id)
+        REFERENCES users(id)
+        ON DELETE CASCADE,
+
+    FOREIGN KEY (query_id)
+        REFERENCES query(id)
+        ON DELETE SET NULL,
+
+    INDEX idx_observation_user (user_id),
+
+    INDEX idx_observation_assignment (assignment_id)
+
+) ENGINE=InnoDB;
+
+
+            `)
+
+
+        // -- =========================================
+        // -- 2. AI PLATFORM RESPONSES
+        // -- =========================================
+
+        await db.execute(`
+               
+
+CREATE TABLE IF NOT EXISTS ai_observation_platform_responses (
+
+    id INT AUTO_INCREMENT PRIMARY KEY,
+
+    observation_id INT NOT NULL,
+
+    platform_name VARCHAR(50) NOT NULL,
+
+    recommendations_provided BOOLEAN DEFAULT FALSE,
+
+    ai_answer_summary TEXT NOT NULL,
+
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        ON UPDATE CURRENT_TIMESTAMP,
+
+    FOREIGN KEY (observation_id)
+        REFERENCES ai_observation_runs(id)
+        ON DELETE CASCADE,
+
+    UNIQUE KEY unique_observation_platform (
+        observation_id,
+        platform_name
+    )
+
+) ENGINE=InnoDB;
+
+ 
+                `)
+
+
+        // -- =========================================
+        // -- 3. AI RECOMMENDATIONS
+        // -- =========================================
+
+        await db.execute(`
+                    
+
+CREATE TABLE IF NOT EXISTS ai_observation_recommendations (
+
+    id INT AUTO_INCREMENT PRIMARY KEY,
+
+    platform_response_id INT NOT NULL,
+
+    recommendation_name VARCHAR(255) NOT NULL,
+
+    display_order INT NOT NULL DEFAULT 1,
+
+    recommendation_reason TEXT,
+
+    cited_website_url TEXT,
+
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        ON UPDATE CURRENT_TIMESTAMP,
+
+    FOREIGN KEY (platform_response_id)
+        REFERENCES ai_observation_platform_responses(id)
+        ON DELETE CASCADE,
+
+    INDEX idx_platform_response (
+        platform_response_id
+    )
+
+) ENGINE=InnoDB;
+            
+                    
+                    `)
+
+
         // ADD COLUMN
 
         await addColumn("user_sessions", "remark", "VARCHAR(30)");
@@ -827,8 +1007,9 @@ CREATE TABLE IF NOT EXISTS batch (
         await addColumn("video_link", "batch_id", "INT")
         await addColumn("video_link", "video_doc", "TEXT")
         await addColumn("meet_link", "video_id", "INT")
-
-
+        await addColumn("ai_observation_runs", "common_products", "TEXT NULL")
+        await addColumn("ai_observation_runs", "platform_1_unique_products", "TEXT NULL")
+        await addColumn("ai_observation_runs", "platform_2_unique_products", "TEXT NULL")
         await addColumn("ai_search_observations", "evidence_screenshot_urls", "JSON NULL")
 
 
@@ -925,6 +1106,11 @@ CREATE TABLE IF NOT EXISTS batch (
                 REFERENCES video_link(id)
                 ON DELETE RESTRICT`
         );
+
+
+
+
+
         const connection = await db.getConnection();
 
         connection.release();
