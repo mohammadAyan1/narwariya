@@ -1481,14 +1481,14 @@ export const changePassword = async (req, res) => {
 export const adminChangePassword = async (req, res) => {
     try {
 
-        // const userId = req.user.id;
+        
 
-        const { old_password, new_password, userId } = req.body;
+        const { new_password, userId } = req.body;
 
-        if (!old_password || !new_password) {
+        if (!new_password) {
             return res.status(400).json({
                 success: false,
-                message: "Old password and new password are required."
+                message: " new password are required."
             });
         }
 
@@ -1514,17 +1514,6 @@ export const adminChangePassword = async (req, res) => {
             });
         }
 
-        const isPasswordValid = await bcrypt.compare(
-            old_password,
-            users[0].password
-        );
-
-        if (!isPasswordValid) {
-            return res.status(401).json({
-                success: false,
-                message: "Old password is incorrect."
-            });
-        }
 
         const hashedPassword = await bcrypt.hash(new_password, 10);
 
