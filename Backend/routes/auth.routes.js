@@ -16,7 +16,8 @@ import {
     updateUserJoiningDate,
     assignUserShiftStages,
     employeeLogin,
-    adminLoginAsUser
+    adminLoginAsUser,
+    adminChangePassword
 } from "../controllers/auth.controllers.js";
 
 import requiredAuth from "../middlewares/auth.js";
@@ -90,6 +91,15 @@ authRoutes.put(
     changePassword
 );
 
+
+
+// ADMIN Change own password
+authRoutes.put(
+    "/admin/change-password",
+    requiredAuth,
+    authorization,
+    adminChangePassword
+);
 
 // ========================================
 // ADMIN ROUTES

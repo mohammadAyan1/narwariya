@@ -1,0 +1,1635 @@
+
+import db from "../configs/db.js";
+import fs from "fs";
+import path from "path";
+
+
+// ========================================
+// CONSTANTS
+// ========================================
+
+const uploadDir = path.join(
+    process.cwd(),
+    "private_uploads",
+    "dynamic_forms"
+);
+
+const ALLOWED_FIELD_TYPES = [
+    "text",
+    "textarea",
+    "number",
+    "email",
+    "date",
+    "select",
+    "checkbox",
+    "radio",
+    "file"
+];
+
+
+// ========================================
+// HELPER: ADMIN CHECK
+// ========================================
+
+const isAdmin = (req) => {
+    return req.user &&
+        ["ADMIN", "EMPLOYEES"].includes(req.user.role);
+};
+
+
+// ========================================
+// HELPER: PARSE JSON
+// ========================================
+
+const parseJSON = (value, fallback = null) => {
+
+    if (value === null || value === undefined) {
+        return fallback;
+    }
+
+    if (typeof value === "object") {
+        return value;
+    }
+
+    try {
+        return JSON.parse(value);
+    } catch {
+        return fallback;
+    }
+
+};
+
+
+// ========================================
+// HELPER: VALIDATE FORM CONFIGURATION
+// ========================================
+
+const validateFormData = (data) => {
+
+    const { title, sections } = data;
+
+    if (
+        !title ||
+        typeof title !== "string" ||
+        !title.trim()
+    ) {
+        return "Form title is required.";
+    }
+
+    if (
+        !Array.isArray(sections) ||
+        sections.length === 0
+    ) {
+        return "At least one section is required.";
+    }
+
+    if (sections.length > 30) {
+        return "Maximum 30 sections are allowed.";
+    }
+
+    let totalFields = 0;
+
+    for (const section of sections) {
+
+        if (
+            !section.section_title ||
+            !section.section_title.trim()
+        ) {
+            return "Every section must have a title.";
+        }
+
+        if (
+            !Array.isArray(section.fields) ||
+            section.fields.length === 0
+        ) {
+            return `Fields are required in section: ${section.section_title}`;
+        }
+
+        for (const field of section.fields) {
+
+            totalFields++;
+
+            if (
+                !field.label ||
+                !field.label.trim()
+            ) {
+                return "Every field must have a label.";
+            }
+
+            if (
+                !field.field_name ||
+                !/^[a-zA-Z][a-zA-Z0-9_]*$/.test(
+                    field.field_name
+                )
+            ) {
+                return "Every field needs a valid field_name.";
+            }
+
+            if (
+                !ALLOWED_FIELD_TYPES.includes(
+                    field.field_type
+                )
+            ) {
+                return `Invalid field type: ${field.field_type}`;
+            }
+
+            if (
+                ["select", "radio", "checkbox"].includes(
+                    field.field_type
+                )
+            ) {
+
+                if (
+                    !Array.isArray(field.options) ||
+                    field.options.length === 0
+                ) {
+                    return `Options are required for ${field.field_type}.`;
+                }
+
+                if (
+                    !field.options.every(
+                        option =>
+                            typeof option === "string" &&
+                            option.trim()
+                    )
+                ) {
+                    return "Every option must be a non-empty string.";
+                }
+
+            }
+
+            if (
+                field.field_type === "file"
+            ) {
+
+                const maxFiles = Number(
+                    field.max_files || 1
+                );
+
+                const maxSize = Number(
+                    field.max_file_size_mb || 10
+                );
+
+                if (
+                    !Number.isInteger(maxFiles) ||
+                    maxFiles < 1 ||
+                    maxFiles > 10 ||
+                    !Number.isInteger(maxSize) ||
+                    maxSize < 1 ||
+                    maxSize > 20
+                ) {
+                    return "Invalid file upload limits.";
+                }
+
+            }
+
+        }
+
+    }
+
+    if (totalFields > 200) {
+        return "Maximum 200 fields are allowed.";
+    }
+
+    return null;
+
+};
+
+
+// ========================================
+// HELPER: GET FORM STRUCTURE
+// ========================================
+
+const getFormStructure = async (connection, formId) => {
+
+    const [sections] = await connection.execute(
+        `
+        SELECT
+            id,
+            section_title,
+            section_description,
+            sort_order
+        FROM dynamic_form_sections
+        WHERE form_id = ?
+        ORDER BY sort_order ASC, id ASC
+        `,
+        [formId]
+    );
+
+    const [fields] = await connection.execute(
+        `
+        SELECT
+            id,
+            section_id,
+            label,
+            field_name,
+            field_type,
+            placeholder,
+            help_text,
+            options,
+            is_required,
+            accept,
+            max_files,
+            max_file_size_mb,
+            sort_order
+        FROM dynamic_form_fields
+        WHERE form_id = ?
+        ORDER BY sort_order ASC, id ASC
+        `,
+        [formId]
+    );
+
+    return sections.map(section => ({
+
+        id: section.id,
+
+        section_title: section.section_title,
+
+        section_description:
+            section.section_description,
+
+        sort_order: section.sort_order,
+
+        fields: fields
+            .filter(
+                field =>
+                    Number(field.section_id) ===
+                    Number(section.id)
+            )
+            .map(field => ({
+
+                id: field.id,
+
+                label: field.label,
+
+                field_name: field.field_name,
+
+                field_type: field.field_type,
+
+                placeholder: field.placeholder,
+
+                help_text: field.help_text,
+
+                options: parseJSON(
+                    field.options,
+                    []
+                ),
+
+                is_required:
+                    Boolean(field.is_required),
+
+                accept: field.accept,
+
+                max_files: field.max_files,
+
+                max_file_size_mb:
+                    field.max_file_size_mb,
+
+                sort_order: field.sort_order
+
+            }))
+
+    }));
+
+};
+
+
+// ========================================
+// 1. ADMIN CREATE DYNAMIC FORM
+// ========================================
+
+export const createDynamicForm = async (req, res) => {
+
+    let connection;
+
+    try {
+
+        if (!isAdmin(req)) {
+            return res.status(403).json({
+                success: false,
+                message: "Admin access required."
+            });
+        }
+
+        const data = req.body;
+
+        const validationError =
+            validateFormData(data);
+
+        if (validationError) {
+
+            return res.status(400).json({
+                success: false,
+                message: validationError
+            });
+
+        }
+
+        const {
+            title,
+            description,
+            status = "DRAFT",
+            sections
+        } = data;
+
+        if (
+            !["DRAFT", "PUBLISHED"].includes(status)
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid form status."
+            });
+        }
+
+        connection = await db.getConnection();
+
+        await connection.beginTransaction();
+
+        // Create main form
+
+        const [formResult] = await connection.execute(
+            `
+            INSERT INTO dynamic_forms
+            (
+                title,
+                description,
+                status,
+                created_by
+            )
+            VALUES (?, ?, ?, ?)
+            `,
+            [
+                title.trim(),
+                description || null,
+                status,
+                req.user.id
+            ]
+        );
+
+        const formId = formResult.insertId;
+
+
+        // Create sections and fields
+
+        for (
+            let sectionIndex = 0;
+            sectionIndex < sections.length;
+            sectionIndex++
+        ) {
+
+            const section = sections[sectionIndex];
+
+            const [sectionResult] =
+                await connection.execute(
+                    `
+                    INSERT INTO dynamic_form_sections
+                    (
+                        form_id,
+                        section_title,
+                        section_description,
+                        sort_order
+                    )
+                    VALUES (?, ?, ?, ?)
+                    `,
+                    [
+                        formId,
+                        section.section_title.trim(),
+                        section.section_description || null,
+                        section.sort_order || sectionIndex + 1
+                    ]
+                );
+
+            const sectionId =
+                sectionResult.insertId;
+
+
+            // Insert section fields
+
+            for (
+                let fieldIndex = 0;
+                fieldIndex < section.fields.length;
+                fieldIndex++
+            ) {
+
+                const field =
+                    section.fields[fieldIndex];
+
+                await connection.execute(
+                    `
+                    INSERT INTO dynamic_form_fields
+                    (
+                        form_id,
+                        section_id,
+                        label,
+                        field_name,
+                        field_type,
+                        placeholder,
+                        help_text,
+                        options,
+                        is_required,
+                        accept,
+                        max_files,
+                        max_file_size_mb,
+                        sort_order
+                    )
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    `,
+                    [
+                        formId,
+                        sectionId,
+                        field.label.trim(),
+                        field.field_name,
+                        field.field_type,
+                        field.placeholder || null,
+                        field.help_text || null,
+                        JSON.stringify(field.options || []),
+                        field.is_required ? 1 : 0,
+                        field.accept || null,
+                        field.max_files || 1,
+                        field.max_file_size_mb || 10,
+                        field.sort_order || fieldIndex + 1
+                    ]
+                );
+
+            }
+
+        }
+
+        await connection.commit();
+
+        return res.status(201).json({
+
+            success: true,
+
+            message: "Dynamic form created successfully.",
+
+            form_id: formId,
+
+            created_by: req.user.id,
+
+            status
+
+        });
+
+    } catch (error) {
+
+        if (connection) {
+            await connection.rollback();
+        }
+
+        console.error("Create Dynamic Form:", error);
+
+        return res.status(500).json({
+            success: false,
+            message: "Failed to create dynamic form."
+        });
+
+    } finally {
+
+        if (connection) {
+            connection.release();
+        }
+
+    }
+
+};
+
+
+// ========================================
+// 2. ADMIN GET ALL FORMS
+// ========================================
+
+export const getAdminForms = async (req, res) => {
+
+    try {
+
+        if (!isAdmin(req)) {
+            return res.status(403).json({
+                success: false,
+                message: "Admin access required."
+            });
+        }
+
+        const [forms] = await db.execute(
+            `
+            SELECT
+
+                f.id,
+                f.title,
+                f.description,
+                f.status,
+                f.created_by,
+                f.created_at,
+                f.updated_at,
+
+                u.name AS admin_name,
+
+                (
+                    SELECT COUNT(*)
+                    FROM dynamic_form_sections s
+                    WHERE s.form_id = f.id
+                ) AS total_sections,
+
+                (
+                    SELECT COUNT(*)
+                    FROM dynamic_form_fields fld
+                    WHERE fld.form_id = f.id
+                ) AS total_fields,
+
+                (
+                    SELECT COUNT(*)
+                    FROM dynamic_form_submissions sub
+                    WHERE sub.form_id = f.id
+                ) AS total_submissions
+
+            FROM dynamic_forms f
+
+            LEFT JOIN users u
+                ON u.id = f.created_by
+
+            ORDER BY f.created_at DESC
+            `
+        );
+
+        return res.status(200).json({
+            success: true,
+            total: forms.length,
+            data: forms
+        });
+
+    } catch (error) {
+
+        console.error("Get Admin Forms:", error);
+
+        return res.status(500).json({
+            success: false,
+            message: "Failed to fetch forms."
+        });
+
+    }
+
+};
+
+
+// ========================================
+// 3. GET FORM BY ID
+// ADMIN CAN SEE ALL
+// USER CAN SEE PUBLISHED
+// ========================================
+
+export const getDynamicFormById = async (req, res) => {
+
+    try {
+
+        const { id } = req.params;
+
+        if (
+            !Number.isInteger(Number(id)) ||
+            Number(id) <= 0
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid form ID."
+            });
+        }
+
+        const [forms] = await db.execute(
+            `
+            SELECT
+                f.*,
+                u.name AS admin_name
+            FROM dynamic_forms f
+            LEFT JOIN users u
+                ON u.id = f.created_by
+            WHERE f.id = ?
+            LIMIT 1
+            `,
+            [id]
+        );
+
+        if (!forms.length) {
+            return res.status(404).json({
+                success: false,
+                message: "Form not found."
+            });
+        }
+
+        const form = forms[0];
+
+        if (
+            form.status !== "PUBLISHED" &&
+            !isAdmin(req)
+        ) {
+            return res.status(403).json({
+                success: false,
+                message: "This form is not available."
+            });
+        }
+
+        const sections = await getFormStructure(
+            db,
+            id
+        );
+
+        return res.status(200).json({
+
+            success: true,
+
+            data: {
+                id: form.id,
+                title: form.title,
+                description: form.description,
+                status: form.status,
+                created_by: form.created_by,
+                admin_name: form.admin_name,
+                created_at: form.created_at,
+                sections
+            }
+
+        });
+
+    } catch (error) {
+
+        console.error("Get Dynamic Form:", error);
+
+        return res.status(500).json({
+            success: false,
+            message: "Failed to fetch form."
+        });
+
+    }
+
+};
+
+
+// ========================================
+// 4. USER GET PUBLISHED FORMS
+// ========================================
+
+export const getPublishedForms = async (req, res) => {
+
+    try {
+
+        const [forms] = await db.execute(
+            `
+            SELECT
+
+                f.id,
+                f.title,
+                f.description,
+                f.created_at,
+
+                u.name AS admin_name,
+
+                (
+                    SELECT COUNT(*)
+                    FROM dynamic_form_sections s
+                    WHERE s.form_id = f.id
+                ) AS total_sections
+
+            FROM dynamic_forms f
+
+            LEFT JOIN users u
+                ON u.id = f.created_by
+
+            WHERE f.status = 'PUBLISHED'
+
+            ORDER BY f.created_at DESC
+            `
+        );
+
+        return res.status(200).json({
+            success: true,
+            total: forms.length,
+            data: forms
+        });
+
+    } catch (error) {
+
+        console.error("Get Published Forms:", error);
+
+        return res.status(500).json({
+            success: false,
+            message: "Failed to fetch published forms."
+        });
+
+    }
+
+};
+
+
+// ========================================
+// 5. USER SUBMIT DYNAMIC FORM
+// ========================================
+
+export const submitDynamicForm = async (req, res) => {
+
+    let connection;
+
+    const uploadedFiles = req.files || [];
+
+    try {
+
+        const { id } = req.params;
+
+        const userId = req.user.id;
+
+        const answers = parseJSON(
+            req.body.answers,
+            null
+        );
+
+        if (
+            !Number.isInteger(Number(id)) ||
+            Number(id) <= 0
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid form ID."
+            });
+        }
+
+        if (
+            !answers ||
+            typeof answers !== "object" ||
+            Array.isArray(answers)
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Answers must be a valid JSON object."
+            });
+        }
+
+        connection = await db.getConnection();
+
+        await connection.beginTransaction();
+
+
+        // Check form
+
+        const [forms] = await connection.execute(
+            `
+            SELECT *
+            FROM dynamic_forms
+            WHERE id = ?
+            AND status = 'PUBLISHED'
+            LIMIT 1
+            `,
+            [id]
+        );
+
+        if (!forms.length) {
+            await connection.rollback();
+
+            return res.status(404).json({
+                success: false,
+                message: "Published form not found."
+            });
+        }
+
+
+        // Get sections and fields
+
+        const sections = await getFormStructure(
+            connection,
+            id
+        );
+
+        const allFields = sections.flatMap(
+            section => section.fields
+        );
+
+        const fieldsMap = new Map(
+            allFields.map(field => [
+                String(field.id),
+                field
+            ])
+        );
+
+
+        // Validate unknown answer fields
+
+        for (const key of Object.keys(answers)) {
+
+            if (!fieldsMap.has(key)) {
+                throw new Error(
+                    `Invalid field ID: ${key}`
+                );
+            }
+
+        }
+
+
+        // Validate file fields
+
+        const fileGroups = new Map();
+
+        for (const file of uploadedFiles) {
+
+            const match = file.fieldname.match(
+                /^field_(\d+)$/
+            );
+
+            if (!match) {
+                throw new Error("Invalid file field name.");
+            }
+
+            const fieldId = match[1];
+
+            const field = fieldsMap.get(fieldId);
+
+            if (!field || field.field_type !== "file") {
+                throw new Error(
+                    `File upload is not allowed for field ${fieldId}.`
+                );
+            }
+
+            const group = fileGroups.get(fieldId) || [];
+
+            group.push(file);
+
+            fileGroups.set(fieldId, group);
+
+        }
+
+
+        // Validate each field
+
+        for (const field of allFields) {
+
+            const fieldId = String(field.id);
+
+            const value = answers[fieldId];
+
+            const fieldFiles =
+                fileGroups.get(fieldId) || [];
+
+
+            if (
+                field.field_type === "file"
+            ) {
+
+                if (
+                    fieldFiles.length >
+                    Number(field.max_files || 1)
+                ) {
+                    throw new Error(
+                        `Too many files for ${field.label}.`
+                    );
+                }
+
+                const maxSize =
+                    Number(field.max_file_size_mb || 10) *
+                    1024 * 1024;
+
+                for (const file of fieldFiles) {
+
+                    if (file.size > maxSize) {
+                        throw new Error(
+                            `File size exceeded for ${field.label}.`
+                        );
+                    }
+
+                    if (field.accept) {
+
+                        const accepted = field.accept
+                            .split(",")
+                            .map(item => item.trim().toLowerCase());
+
+                        const extension = path.extname(
+                            file.originalname
+                        ).toLowerCase();
+
+                        const mime = file.mimetype.toLowerCase();
+
+                        const allowed = accepted.some(type => {
+
+                            if (type.startsWith(".")) {
+                                return type === extension;
+                            }
+
+                            if (type.endsWith("/*")) {
+                                return mime.startsWith(
+                                    type.slice(0, -1)
+                                );
+                            }
+
+                            return type === mime;
+
+                        });
+
+                        if (!allowed) {
+                            throw new Error(
+                                `Invalid file type for ${field.label}.`
+                            );
+                        }
+
+                    }
+
+                }
+
+                if (
+                    field.is_required &&
+                    fieldFiles.length === 0
+                ) {
+                    throw new Error(
+                        `${field.label} is required.`
+                    );
+                }
+
+                continue;
+
+            }
+
+
+            // Required validation
+
+            const isEmpty =
+                value === undefined ||
+                value === null ||
+                value === "" ||
+                (
+                    Array.isArray(value) &&
+                    value.length === 0
+                );
+
+            if (field.is_required && isEmpty) {
+
+                throw new Error(
+                    `${field.label} is required.`
+                );
+
+            }
+
+            if (isEmpty) {
+                continue;
+            }
+
+
+            // Checkbox validation
+
+            if (field.field_type === "checkbox") {
+
+                if (!Array.isArray(value)) {
+                    throw new Error(
+                        `${field.label} must be an array.`
+                    );
+                }
+
+                const options = field.options || [];
+
+                if (
+                    value.some(
+                        item => !options.includes(item)
+                    )
+                ) {
+                    throw new Error(
+                        `Invalid option in ${field.label}.`
+                    );
+                }
+
+            }
+
+
+            // Select and radio validation
+
+            if (
+                ["select", "radio"].includes(
+                    field.field_type
+                )
+            ) {
+
+                if (
+                    typeof value !== "string" ||
+                    !(field.options || []).includes(value)
+                ) {
+                    throw new Error(
+                        `Invalid selection for ${field.label}.`
+                    );
+                }
+
+            }
+
+
+            // Text / email / number / date validation
+
+            if (
+                ["text", "textarea", "email", "number", "date"]
+                    .includes(field.field_type)
+            ) {
+
+                if (
+                    typeof value !== "string" &&
+                    typeof value !== "number"
+                ) {
+                    throw new Error(
+                        `Invalid value for ${field.label}.`
+                    );
+                }
+
+                const stringValue = String(value);
+
+                if (stringValue.length > 10000) {
+                    throw new Error(
+                        `${field.label} exceeds maximum length.`
+                    );
+                }
+
+                if (
+                    field.field_type === "email" &&
+                    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(stringValue)
+                ) {
+                    throw new Error(
+                        `Invalid email for ${field.label}.`
+                    );
+                }
+
+                if (
+                    field.field_type === "number" &&
+                    !Number.isFinite(Number(value))
+                ) {
+                    throw new Error(
+                        `Invalid number for ${field.label}.`
+                    );
+                }
+
+                if (
+                    field.field_type === "date" &&
+                    !/^\d{4}-\d{2}-\d{2}$/.test(stringValue)
+                ) {
+                    throw new Error(
+                        `Invalid date for ${field.label}.`
+                    );
+                }
+
+            }
+
+        }
+
+
+        // Create form snapshot
+
+        const formSnapshot = {
+            id: forms[0].id,
+            title: forms[0].title,
+            description: forms[0].description,
+            sections
+        };
+
+
+        // Create submission
+
+        const [submissionResult] =
+            await connection.execute(
+                `
+                INSERT INTO dynamic_form_submissions
+                (
+                    form_id,
+                    user_id,
+                    form_snapshot
+                )
+                VALUES (?, ?, ?)
+                `,
+                [
+                    id,
+                    userId,
+                    JSON.stringify(formSnapshot)
+                ]
+            );
+
+        const submissionId =
+            submissionResult.insertId;
+
+
+        // Save all answers
+
+        for (const field of allFields) {
+
+            const fieldId = String(field.id);
+
+            const fieldFiles =
+                fileGroups.get(fieldId) || [];
+
+            let answerValue = null;
+
+            if (field.field_type !== "file") {
+
+                const value = answers[fieldId];
+
+                answerValue =
+                    value === undefined ||
+                        value === null
+                        ? null
+                        : JSON.stringify(value);
+
+            } else {
+
+                answerValue = JSON.stringify(
+                    fieldFiles.map(file => ({
+                        original_name: file.originalname,
+                        stored_name: file.filename
+                    }))
+                );
+
+            }
+
+
+            const [answerResult] =
+                await connection.execute(
+                    `
+                    INSERT INTO dynamic_form_answers
+                    (
+                        submission_id,
+                        field_id,
+                        field_snapshot,
+                        answer_value
+                    )
+                    VALUES (?, ?, ?, ?)
+                    `,
+                    [
+                        submissionId,
+                        field.id,
+                        JSON.stringify(field),
+                        answerValue
+                    ]
+                );
+
+
+            // Save uploaded file metadata
+
+            for (const file of fieldFiles) {
+
+                await connection.execute(
+                    `
+                    INSERT INTO dynamic_form_files
+                    (
+                        submission_id,
+                        answer_id,
+                        original_name,
+                        stored_name,
+                        mime_type,
+                        file_size
+                    )
+                    VALUES (?, ?, ?, ?, ?, ?)
+                    `,
+                    [
+                        submissionId,
+                        answerResult.insertId,
+                        file.originalname,
+                        file.filename,
+                        file.mimetype,
+                        file.size
+                    ]
+                );
+
+            }
+
+        }
+
+
+        await connection.commit();
+
+        return res.status(201).json({
+
+            success: true,
+
+            message: "Form submitted successfully.",
+
+            submission_id: submissionId,
+
+            form_id: Number(id),
+
+            user_id: userId
+
+        });
+
+    } catch (error) {
+
+        if (connection) {
+            await connection.rollback();
+        }
+
+        // Remove uploaded files if submission fails
+
+        for (const file of uploadedFiles) {
+
+            try {
+
+                fs.unlinkSync(file.path);
+
+            } catch (unlinkError) {
+
+                console.error(
+                    "File cleanup error:",
+                    unlinkError.message
+                );
+
+            }
+
+        }
+
+        console.error("Submit Dynamic Form:", error);
+
+        const clientError = [
+            "Invalid field ID:",
+            "File upload",
+            "Too many files",
+            "File size",
+            "Invalid file type",
+            "is required.",
+            "must be an array.",
+            "Invalid option",
+            "Invalid selection",
+            "Invalid value",
+            "Invalid email",
+            "Invalid number",
+            "Invalid date",
+            "exceeds maximum length"
+        ].some(message =>
+            error.message.startsWith(message) ||
+            error.message.includes(message)
+        );
+
+        return res.status(
+            clientError ? 400 : 500
+        ).json({
+
+            success: false,
+
+            message: clientError
+                ? error.message
+                : "Failed to submit form."
+
+        });
+
+    } finally {
+
+        if (connection) {
+            connection.release();
+        }
+
+    }
+
+};
+
+
+// ========================================
+// 6. ADMIN GET ALL FORM SUBMISSIONS
+// ========================================
+
+export const getFormSubmissions = async (req, res) => {
+
+    try {
+
+        if (!isAdmin(req)) {
+            return res.status(403).json({
+                success: false,
+                message: "Admin access required."
+            });
+        }
+
+        const { id } = req.params;
+
+        const [forms] = await db.execute(
+            `
+            SELECT id, title
+            FROM dynamic_forms
+            WHERE id = ?
+            LIMIT 1
+            `,
+            [id]
+        );
+
+        if (!forms.length) {
+            return res.status(404).json({
+                success: false,
+                message: "Form not found."
+            });
+        }
+
+        const [submissions] = await db.execute(
+            `
+            SELECT
+
+                s.id AS submission_id,
+
+                s.form_id,
+
+                s.user_id,
+
+                s.submitted_at,
+
+                u.name AS user_name,
+
+                u.email AS user_email,
+
+                u.phone AS user_phone
+
+            FROM dynamic_form_submissions s
+
+            LEFT JOIN users u
+                ON u.id = s.user_id
+
+            WHERE s.form_id = ?
+
+            ORDER BY s.submitted_at DESC
+            `,
+            [id]
+        );
+
+        return res.status(200).json({
+
+            success: true,
+
+            form: forms[0],
+
+            total_submissions: submissions.length,
+
+            data: submissions
+
+        });
+
+    } catch (error) {
+
+        console.error("Get Form Submissions:", error);
+
+        return res.status(500).json({
+            success: false,
+            message: "Failed to fetch submissions."
+        });
+
+    }
+
+};
+
+
+// ========================================
+// 7. ADMIN GET SUBMISSION DETAILS
+// ========================================
+
+export const getSubmissionDetails = async (req, res) => {
+
+    try {
+
+        if (!isAdmin(req)) {
+            return res.status(403).json({
+                success: false,
+                message: "Admin access required."
+            });
+        }
+
+        const { id } = req.params;
+
+        const [submissions] = await db.execute(
+            `
+            SELECT
+
+                s.id,
+                s.form_id,
+                s.user_id,
+                s.form_snapshot,
+                s.submitted_at,
+
+                u.name AS user_name,
+                u.email AS user_email,
+                u.phone AS user_phone,
+
+                f.created_by AS form_created_by,
+                admin.name AS form_created_by_name
+
+            FROM dynamic_form_submissions s
+
+            JOIN users u
+                ON u.id = s.user_id
+
+            JOIN dynamic_forms f
+                ON f.id = s.form_id
+
+            LEFT JOIN users admin
+                ON admin.id = f.created_by
+
+            WHERE s.id = ?
+
+            LIMIT 1
+            `,
+            [id]
+        );
+
+        if (!submissions.length) {
+            return res.status(404).json({
+                success: false,
+                message: "Submission not found."
+            });
+        }
+
+        const submission = submissions[0];
+
+        const [answers] = await db.execute(
+            `
+            SELECT
+
+                a.id AS answer_id,
+
+                a.field_id,
+
+                a.field_snapshot,
+
+                a.answer_value
+
+            FROM dynamic_form_answers a
+
+            WHERE a.submission_id = ?
+
+            ORDER BY a.id ASC
+            `,
+            [id]
+        );
+
+
+        // Fetch files for each answer
+
+        const answerDetails = await Promise.all(
+            answers.map(async answer => {
+
+                const [files] = await db.execute(
+                    `
+                    SELECT
+
+                        id,
+                        original_name,
+                        mime_type,
+                        file_size,
+                        created_at
+
+                    FROM dynamic_form_files
+
+                    WHERE answer_id = ?
+                    `,
+                    [answer.answer_id]
+                );
+
+                return {
+
+                    answer_id: answer.answer_id,
+
+                    field_id: answer.field_id,
+
+                    field: parseJSON(
+                        answer.field_snapshot,
+                        {}
+                    ),
+
+                    value: parseJSON(
+                        answer.answer_value,
+                        answer.answer_value
+                    ),
+
+                    files: files.map(file => ({
+                        id: file.id,
+                        original_name: file.original_name,
+                        mime_type: file.mime_type,
+                        file_size: file.file_size,
+                        download_endpoint:
+                            `/api/dynamic-forms/files/${file.id}/download`
+                    }))
+
+                };
+
+            })
+        );
+
+
+        return res.status(200).json({
+
+            success: true,
+
+            submission: {
+
+                submission_id: submission.id,
+
+                form_id: submission.form_id,
+
+                form: parseJSON(
+                    submission.form_snapshot,
+                    {}
+                ),
+
+                form_created_by: submission.form_created_by,
+
+                form_created_by_name:
+                    submission.form_created_by_name,
+
+                user: {
+
+                    id: submission.user_id,
+
+                    name: submission.user_name,
+
+                    email: submission.user_email,
+
+                    phone: submission.user_phone
+
+                },
+
+                submitted_at: submission.submitted_at,
+
+                answers: answerDetails
+
+            }
+
+        });
+
+    } catch (error) {
+
+        console.error("Submission Details:", error);
+
+        return res.status(500).json({
+            success: false,
+            message: "Failed to fetch submission details."
+        });
+
+    }
+
+};
+
+
+// ========================================
+// 8. DOWNLOAD PRIVATE FORM FILE
+// ========================================
+
+export const downloadFormFile = async (req, res) => {
+
+    try {
+
+        const { id } = req.params;
+
+        const [files] = await db.execute(
+            `
+            SELECT
+
+                df.*,
+
+                s.user_id
+
+            FROM dynamic_form_files df
+
+            JOIN dynamic_form_submissions s
+                ON s.id = df.submission_id
+
+            WHERE df.id = ?
+
+            LIMIT 1
+            `,
+            [id]
+        );
+
+        if (!files.length) {
+            return res.status(404).json({
+                success: false,
+                message: "File not found."
+            });
+        }
+
+        const file = files[0];
+
+        // Only ADMIN, EMPLOYEES and the submission owner
+
+        if (
+            !isAdmin(req) &&
+            Number(file.user_id) !== Number(req.user.id)
+        ) {
+            return res.status(403).json({
+                success: false,
+                message: "You cannot access this file."
+            });
+        }
+
+        const filePath = path.join(
+            uploadDir,
+            path.basename(file.stored_name)
+        );
+
+        if (!fs.existsSync(filePath)) {
+            return res.status(404).json({
+                success: false,
+                message: "File is missing from server."
+            });
+        }
+
+        res.download(
+            filePath,
+            file.original_name
+        );
+
+    } catch (error) {
+
+        console.error("Download Form File:", error);
+
+        return res.status(500).json({
+            success: false,
+            message: "Failed to download file."
+        });
+
+    }
+
+};

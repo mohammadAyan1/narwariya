@@ -1474,6 +1474,89 @@ export const changePassword = async (req, res) => {
 };
 
 
+// admin change user password
+
+
+
+export const adminChangePassword = async (req, res) => {
+    try {
+
+        // const userId = req.user.id;
+
+        const { old_password, new_password, userId } = req.body;
+
+        if (!old_password || !new_password) {
+            return res.status(400).json({
+                success: false,
+                message: "Old password and new password are required."
+            });
+        }
+
+        if (
+            typeof new_password !== "string" ||
+            new_password.length < 8
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "New password must be at least 8 characters."
+            });
+        }
+
+        const [users] = await db.execute(
+            `SELECT password FROM users WHERE id = ? LIMIT 1`,
+            [userId]
+        );
+
+        if (users.length === 0) {
+            return res.status(404).json({
+                success: false,
+                message: "User not found."
+            });
+        }
+
+        const isPasswordValid = await bcrypt.compare(
+            old_password,
+            users[0].password
+        );
+
+        if (!isPasswordValid) {
+            return res.status(401).json({
+                success: false,
+                message: "Old password is incorrect."
+            });
+        }
+
+        const hashedPassword = await bcrypt.hash(new_password, 10);
+
+        // Revoke old session
+        await db.execute(
+            `UPDATE users SET password = ?, actual_password = ?, token = NULL WHERE id = ?`,
+            [hashedPassword, new_password, userId]
+        );
+
+        res.clearCookie("token", {
+            httpOnly: true,
+            secure: process.env.NODE_ENV === "production",
+            sameSite: process.env.NODE_ENV === "production" ? "none" : "lax",
+            path: "/"
+        });
+
+        return res.status(200).json({
+            success: true,
+            message: "Password changed successfully. Please login again."
+        });
+
+    } catch (error) {
+
+        console.error("Change Password Error:", error);
+
+        return res.status(500).json({
+            success: false,
+            message: "Password update failed."
+        });
+    }
+};
+
 export const changeUserRole = async (req, res) => {
     try {
 

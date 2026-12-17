@@ -39,6 +39,11 @@ import batchRoutes from "./routes/batch.routes.js";
 
 import aiObservationComparisonRoutes
     from "./routes/aiObservationComparison.routes.js";
+
+
+
+import dynamicFormRoutes from "./routes/dynamicForm.routes.js";
+
 const app = express();
 
 const PORT = process.env.PORT || 3000;
@@ -129,31 +134,73 @@ app.use(
     aiSearchObservationRoutes
 );
 
+
+
+app.use(
+    "/api/dynamic-forms",
+    dynamicFormRoutes
+);
+
+
 // ========================================
 // ERROR HANDLER
 // ========================================
 
+// app.use((err, req, res, next) => {
+
+//     if (err instanceof multer.MulterError) {
+//         return res.status(
+//             err.code === "LIMIT_FILE_SIZE"
+//                 ? 413
+//                 : 400
+//         ).json({
+//             success: false,
+//             message: err.message,
+//             code: err.code
+//         });
+//     }
+
+//     return res.status(500).json({
+//         success: false,
+
+//         message:
+//             err.message ||
+//             "Something went wrong"
+//     });
+// });
+
+
+
 app.use((err, req, res, next) => {
 
+    console.error("Global Error:", err);
+
     if (err instanceof multer.MulterError) {
+
         return res.status(
-            err.code === "LIMIT_FILE_SIZE"
-                ? 413
-                : 400
+            err.code === "LIMIT_FILE_SIZE" ? 413 : 400
         ).json({
             success: false,
             message: err.message,
             code: err.code
         });
+
+    }
+
+    if (err.message === "Unsupported file type.") {
+
+        return res.status(400).json({
+            success: false,
+            message: err.message
+        });
+
     }
 
     return res.status(500).json({
         success: false,
-
-        message:
-            err.message ||
-            "Something went wrong"
+        message: err.message || "Something went wrong."
     });
+
 });
 
 
@@ -976,6 +1023,249 @@ CREATE TABLE IF NOT EXISTS ai_observation_recommendations (
             
                     
                     `)
+
+
+
+
+
+        // ========================================
+        // DYNAMIC FORM BUILDER TABLES
+        // ========================================
+
+        // 1. MAIN FORM TABLE
+
+        await db.execute(`
+    CREATE TABLE IF NOT EXISTS dynamic_forms (
+
+        id INT AUTO_INCREMENT PRIMARY KEY,
+
+        title VARCHAR(255) NOT NULL,
+
+        description TEXT NULL,
+
+        status ENUM(
+            'DRAFT',
+            'PUBLISHED',
+            'ARCHIVED'
+        ) NOT NULL DEFAULT 'DRAFT',
+
+        created_by INT NOT NULL,
+
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            ON UPDATE CURRENT_TIMESTAMP,
+
+        FOREIGN KEY (created_by)
+            REFERENCES users(id)
+            ON DELETE RESTRICT,
+
+        INDEX idx_dynamic_form_status (status),
+        INDEX idx_dynamic_form_creator (created_by)
+
+    ) ENGINE=InnoDB;
+`);
+
+
+        // 2. FORM SECTIONS TABLE
+
+        await db.execute(`
+    CREATE TABLE IF NOT EXISTS dynamic_form_sections (
+
+        id INT AUTO_INCREMENT PRIMARY KEY,
+
+        form_id INT NOT NULL,
+
+        section_title VARCHAR(255) NOT NULL,
+
+        section_description TEXT NULL,
+
+        sort_order INT NOT NULL DEFAULT 1,
+
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            ON UPDATE CURRENT_TIMESTAMP,
+
+        FOREIGN KEY (form_id)
+            REFERENCES dynamic_forms(id)
+            ON DELETE CASCADE,
+
+        INDEX idx_form_sections (form_id, sort_order)
+
+    ) ENGINE=InnoDB;
+`);
+
+
+        // 3. FORM FIELDS TABLE
+
+        await db.execute(`
+    CREATE TABLE IF NOT EXISTS dynamic_form_fields (
+
+        id INT AUTO_INCREMENT PRIMARY KEY,
+
+        form_id INT NOT NULL,
+
+        section_id INT NOT NULL,
+
+        label VARCHAR(255) NOT NULL,
+
+        field_name VARCHAR(150) NOT NULL,
+
+        field_type ENUM(
+            'text',
+            'textarea',
+            'number',
+            'email',
+            'date',
+            'select',
+            'checkbox',
+            'radio',
+            'file'
+        ) NOT NULL,
+
+        placeholder VARCHAR(255) NULL,
+
+        help_text TEXT NULL,
+
+        options JSON NULL,
+
+        is_required BOOLEAN NOT NULL DEFAULT FALSE,
+
+        accept VARCHAR(500) NULL,
+
+        max_files INT DEFAULT 1,
+
+        max_file_size_mb INT DEFAULT 10,
+
+        sort_order INT NOT NULL DEFAULT 1,
+
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            ON UPDATE CURRENT_TIMESTAMP,
+
+        FOREIGN KEY (form_id)
+            REFERENCES dynamic_forms(id)
+            ON DELETE CASCADE,
+
+        FOREIGN KEY (section_id)
+            REFERENCES dynamic_form_sections(id)
+            ON DELETE CASCADE,
+
+        INDEX idx_form_fields (form_id, section_id, sort_order)
+
+    ) ENGINE=InnoDB;
+`);
+
+
+        // 4. FORM SUBMISSIONS TABLE
+
+        await db.execute(`
+    CREATE TABLE IF NOT EXISTS dynamic_form_submissions (
+
+        id INT AUTO_INCREMENT PRIMARY KEY,
+
+        form_id INT NOT NULL,
+
+        user_id INT NOT NULL,
+
+        form_snapshot JSON NOT NULL,
+
+        submitted_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            ON UPDATE CURRENT_TIMESTAMP,
+
+        FOREIGN KEY (form_id)
+            REFERENCES dynamic_forms(id)
+            ON DELETE RESTRICT,
+
+        FOREIGN KEY (user_id)
+            REFERENCES users(id)
+            ON DELETE RESTRICT,
+
+        INDEX idx_submission_form (form_id),
+        INDEX idx_submission_user (user_id),
+        INDEX idx_submission_date (submitted_at)
+
+    ) ENGINE=InnoDB;
+`);
+
+
+        // 5. FORM ANSWERS TABLE
+
+        await db.execute(`
+    CREATE TABLE IF NOT EXISTS dynamic_form_answers (
+
+        id INT AUTO_INCREMENT PRIMARY KEY,
+
+        submission_id INT NOT NULL,
+
+        field_id INT NULL,
+
+        field_snapshot JSON NOT NULL,
+
+        answer_value LONGTEXT NULL,
+
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            ON UPDATE CURRENT_TIMESTAMP,
+
+        FOREIGN KEY (submission_id)
+            REFERENCES dynamic_form_submissions(id)
+            ON DELETE CASCADE,
+
+        FOREIGN KEY (field_id)
+            REFERENCES dynamic_form_fields(id)
+            ON DELETE SET NULL,
+
+        INDEX idx_submission_answers (submission_id),
+        INDEX idx_answer_field (field_id)
+
+    ) ENGINE=InnoDB;
+`);
+
+        console.log("Dynamic form tables created successfully.");
+
+
+        await db.execute(`
+            
+
+CREATE TABLE IF NOT EXISTS dynamic_form_files (
+
+    id INT AUTO_INCREMENT PRIMARY KEY,
+
+    submission_id INT NOT NULL,
+
+    answer_id INT NOT NULL,
+
+    original_name VARCHAR(255) NOT NULL,
+
+    stored_name VARCHAR(255) NOT NULL,
+
+    mime_type VARCHAR(150),
+
+    file_size BIGINT NOT NULL,
+
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+
+    FOREIGN KEY (submission_id)
+        REFERENCES dynamic_form_submissions(id)
+        ON DELETE CASCADE,
+
+    FOREIGN KEY (answer_id)
+        REFERENCES dynamic_form_answers(id)
+        ON DELETE CASCADE,
+
+    INDEX idx_dynamic_files_submission (submission_id),
+    INDEX idx_dynamic_files_answer (answer_id)
+
+) ENGINE=InnoDB;
+
+
+            `)
 
 
         // ADD COLUMN

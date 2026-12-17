@@ -1,0 +1,135 @@
+
+import express from "express";
+
+import requiredAuth from "../middlewares/auth.js";
+
+import {
+    authorization
+} from "../middlewares/authorization.js";
+
+import dynamicFormUpload from "../middlewares/dynamicFormUpload.js";
+
+import {
+
+    createDynamicForm,
+
+    getAdminForms,
+
+    getDynamicFormById,
+
+    getPublishedForms,
+
+    submitDynamicForm,
+
+    getFormSubmissions,
+
+    getSubmissionDetails,
+
+    downloadFormFile
+
+} from "../controllers/dynamicForm.controllers.js";
+
+
+const router = express.Router();
+
+
+// ========================================
+// ADMIN ROUTES
+// ========================================
+
+
+// 1. CREATE DYNAMIC FORM
+
+router.post(
+    "/create",
+    requiredAuth,
+    authorization,
+    createDynamicForm
+);
+
+
+// 2. ADMIN GET ALL FORMS
+
+router.get(
+    "/admin/all",
+    requiredAuth,
+    authorization,
+    getAdminForms
+);
+
+
+// 3. ADMIN GET FORM DETAILS
+
+router.get(
+    "/admin/:id",
+    requiredAuth,
+    authorization,
+    getDynamicFormById
+);
+
+
+// 4. ADMIN GET FORM SUBMISSIONS
+
+router.get(
+    "/admin/:id/submissions",
+    requiredAuth,
+    authorization,
+    getFormSubmissions
+);
+
+
+// 5. ADMIN GET SINGLE SUBMISSION DETAILS
+
+router.get(
+    "/admin/submission/:id",
+    requiredAuth,
+    authorization,
+    getSubmissionDetails
+);
+
+
+// ========================================
+// USER ROUTES
+// ========================================
+
+
+// 6. USER GET PUBLISHED FORMS
+
+router.get(
+    "/published",
+    requiredAuth,
+    getPublishedForms
+);
+
+
+// 7. USER GET FORM DETAILS
+
+router.get(
+    "/:id",
+    requiredAuth,
+    getDynamicFormById
+);
+
+
+// 8. USER SUBMIT FORM
+
+router.post(
+    "/:id/submit",
+    requiredAuth,
+    dynamicFormUpload,
+    submitDynamicForm
+);
+
+
+// ========================================
+// FILE DOWNLOAD
+// ========================================
+
+router.get(
+    "/files/:id/download",
+    requiredAuth,
+    downloadFormFile
+);
+
+
+export default router;
