@@ -895,7 +895,7 @@ LIMIT 1
 FOR UPDATE
             
             
-            `)
+            `, [id])
 
         if (!forms.length) {
             await connection.rollback();
