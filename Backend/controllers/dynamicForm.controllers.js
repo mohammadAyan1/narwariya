@@ -2446,3 +2446,293 @@ export const getFormVersionHistory = async (req, res) => {
     }
 
 };
+
+
+
+// ========================================
+// USER GET QUERY DETAILS WITH FORM DATA
+// ========================================
+
+export const getFormDataByQueryId = async (req, res) => {
+
+    try {
+
+        const { query_id } = req.params;
+
+        const userId = req.user.id;
+
+
+        // ========================================
+        // VALIDATE QUERY ID
+        // ========================================
+
+        if (
+            !Number.isInteger(Number(query_id)) ||
+            Number(query_id) <= 0
+        ) {
+
+            return res.status(400).json({
+                success: false,
+                message: "Invalid query ID."
+            });
+
+        }
+
+
+        // ========================================
+        // FETCH QUERY DETAILS
+        // ========================================
+
+        const [queries] = await db.execute(
+            `
+            SELECT
+                q.id,
+                q.user_id,
+                q.employee_id,
+                q.assignment_id,
+                q.assigned_category,
+                q.subcategory,
+                q.search_target_region,
+                q.ai_platform,
+                q.query,
+                q.status,
+                q.created_at,
+                q.updated_at
+
+            FROM \`query\` q
+
+            WHERE q.id = ?
+            AND q.user_id = ?
+
+            LIMIT 1
+            `,
+            [
+                query_id,
+                userId
+            ]
+        );
+
+
+        if (!queries.length) {
+
+            return res.status(404).json({
+                success: false,
+                message: "Query not found."
+            });
+
+        }
+
+
+        const query = queries[0];
+
+
+        // ========================================
+        // FETCH FORM SUBMISSIONS
+        // ========================================
+
+        const [submissions] = await db.execute(
+            `
+            SELECT
+                s.id AS submission_id,
+                s.form_id,
+                s.user_id,
+                s.query_id,
+                s.form_version,
+                s.form_snapshot,
+                s.submitted_at
+
+            FROM dynamic_form_submissions s
+
+            WHERE s.query_id = ?
+            AND s.user_id = ?
+
+            ORDER BY s.submitted_at DESC
+            `,
+            [
+                query_id,
+                userId
+            ]
+        );
+
+
+        // ========================================
+        // IF FORM NOT SUBMITTED
+        // ========================================
+
+        if (!submissions.length) {
+
+            return res.status(200).json({
+
+                success: true,
+
+                message: "Query found, but no form submission exists.",
+
+                query,
+
+                total_submissions: 0,
+
+                forms: []
+
+            });
+
+        }
+
+
+        // ========================================
+        // FETCH ANSWERS AND FILES
+        // ========================================
+
+        const formDetails = await Promise.all(
+
+            submissions.map(async (submission) => {
+
+
+                // FETCH ANSWERS
+
+                const [answers] = await db.execute(
+                    `
+                    SELECT
+                        a.id AS answer_id,
+                        a.field_id,
+                        a.field_snapshot,
+                        a.answer_value
+
+                    FROM dynamic_form_answers a
+
+                    WHERE a.submission_id = ?
+
+                    ORDER BY a.id ASC
+                    `,
+                    [
+                        submission.submission_id
+                    ]
+                );
+
+
+                // FETCH FILES FOR EACH ANSWER
+
+                const answerDetails = await Promise.all(
+
+                    answers.map(async (answer) => {
+
+                        const [files] = await db.execute(
+                            `
+                            SELECT
+                                id,
+                                original_name,
+                                stored_name,
+                                mime_type,
+                                file_size,
+                                created_at
+
+                            FROM dynamic_form_files
+
+                            WHERE answer_id = ?
+                            `,
+                            [
+                                answer.answer_id
+                            ]
+                        );
+
+
+                        return {
+
+                            answer_id: answer.answer_id,
+
+                            field_id: answer.field_id,
+
+                            field: parseJSON(
+                                answer.field_snapshot,
+                                {}
+                            ),
+
+                            value: parseJSON(
+                                answer.answer_value,
+                                answer.answer_value
+                            ),
+
+                            files: files.map(file => ({
+
+                                id: file.id,
+
+                                original_name: file.original_name,
+
+                                mime_type: file.mime_type,
+
+                                file_size: file.file_size,
+
+                                download_endpoint:
+                                    `/api/dynamic-forms/files/${file.id}/download`
+
+                            }))
+
+                        };
+
+                    })
+
+                );
+
+
+                // RETURN FORM DETAILS
+
+                return {
+
+                    submission_id: submission.submission_id,
+
+                    form_id: submission.form_id,
+
+                    form_version: submission.form_version,
+
+                    form: parseJSON(
+                        submission.form_snapshot,
+                        {}
+                    ),
+
+                    submitted_at: submission.submitted_at,
+
+                    answers: answerDetails
+
+                };
+
+            })
+
+        );
+
+
+        // ========================================
+        // FINAL RESPONSE
+        // ========================================
+
+        return res.status(200).json({
+
+            success: true,
+
+            message: "Query and form details fetched successfully.",
+
+            query,
+
+            total_submissions: formDetails.length,
+
+            forms: formDetails
+
+        });
+
+
+    } catch (error) {
+
+        console.error(
+            "Get Form Data By Query ID:",
+            error
+        );
+
+        return res.status(500).json({
+
+            success: false,
+
+            message: "Failed to fetch query and form details."
+
+        });
+
+    }
+
+};

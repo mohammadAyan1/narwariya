@@ -4,6 +4,10 @@ import express from "express";
 import requiredAuth from "../middlewares/auth.js";
 
 import {
+    getFormDataByQueryId
+} from "../controllers/dynamicForm.controllers.js";
+
+import {
     authorization
 } from "../middlewares/authorization.js";
 
@@ -168,7 +172,17 @@ router.get(
     getFormVersionHistory
 );
 
+
+// USER GET QUERY DETAILS WITH FORM DATA
+
+router.get(
+    "/query/:query_id/details",
+    requiredAuth,
+    getFormDataByQueryId
+);
+
 export default router;
+
 
 
 
