@@ -1268,6 +1268,48 @@ CREATE TABLE IF NOT EXISTS dynamic_form_files (
             `)
 
 
+        // -- ========================================
+        // -- 3. CREATE FORM VERSION HISTORY TABLE
+        // -- ========================================
+
+        await db.execute(`
+                
+
+
+
+
+
+CREATE TABLE IF NOT EXISTS dynamic_form_versions (
+
+    id INT AUTO_INCREMENT PRIMARY KEY,
+
+    form_id INT NOT NULL,
+
+    version_number INT NOT NULL,
+
+    form_snapshot JSON NOT NULL,
+
+    created_by INT NOT NULL,
+
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+
+    UNIQUE KEY unique_form_version (
+        form_id,
+        version_number
+    ),
+
+    FOREIGN KEY (form_id)
+        REFERENCES dynamic_forms(id)
+        ON DELETE CASCADE,
+
+    FOREIGN KEY (created_by)
+        REFERENCES users(id)
+        ON DELETE RESTRICT
+
+) ENGINE=InnoDB;
+                
+                `);
+
         // ADD COLUMN
 
         await addColumn("user_sessions", "remark", "VARCHAR(30)");
@@ -1301,6 +1343,12 @@ CREATE TABLE IF NOT EXISTS dynamic_form_files (
         await addColumn("ai_observation_runs", "platform_1_unique_products", "TEXT NULL")
         await addColumn("ai_observation_runs", "platform_2_unique_products", "TEXT NULL")
         await addColumn("ai_search_observations", "evidence_screenshot_urls", "JSON NULL")
+
+
+        await addColumn("dynamic_forms", "current_version", "INT NOT NULL DEFAULT 1")
+        await addColumn("dynamic_form_submissions", "form_version", "INT NOT NULL DEFAULT 1")
+
+
 
 
         const addForeignKeyIfNotExists = async (

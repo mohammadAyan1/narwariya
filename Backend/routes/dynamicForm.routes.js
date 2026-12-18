@@ -25,7 +25,10 @@ import {
 
     getSubmissionDetails,
 
-    downloadFormFile
+    downloadFormFile,
+    deleteDynamicForm,
+    updateDynamicForm,
+    getFormVersionHistory
 
 } from "../controllers/dynamicForm.controllers.js";
 
@@ -132,4 +135,40 @@ router.get(
 );
 
 
+
+// ========================================
+// ADMIN UPDATE FORM
+// ========================================
+
+router.put(
+    "/admin/:id",
+    requiredAuth,
+    authorization,
+    updateDynamicForm
+);
+
+
+// ========================================
+// ADMIN DELETE FORM
+// ========================================
+
+router.delete(
+    "/admin/:id",
+    requiredAuth,
+    authorization,
+    deleteDynamicForm
+);
+
+
+
+router.get(
+    "/admin/:id/versions",
+    requiredAuth,
+    authorization,
+    getFormVersionHistory
+);
+
 export default router;
+
+
+

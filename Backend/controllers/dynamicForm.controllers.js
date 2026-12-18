@@ -5,6 +5,96 @@ import path from "path";
 
 
 // ========================================
+// HELPER: SAVE FORM VERSION
+// ========================================
+
+const saveFormVersion = async (
+    connection,
+    formId,
+    versionNumber,
+    createdBy
+) => {
+
+    // GET CURRENT FORM DETAILS
+
+    const [forms] = await connection.execute(
+        `
+        SELECT
+            id,
+            title,
+            description,
+            status
+        FROM dynamic_forms
+        WHERE id = ?
+        LIMIT 1
+        `,
+        [formId]
+    );
+
+
+    if (!forms.length) {
+        throw new Error("Form not found.");
+    }
+
+
+    // GET CURRENT SECTIONS AND FIELDS
+
+    const sections = await getFormStructure(
+        connection,
+        formId
+    );
+
+
+    // CREATE SNAPSHOT
+
+    const snapshot = {
+
+        id: forms[0].id,
+
+        title: forms[0].title,
+
+        description: forms[0].description,
+
+        status: forms[0].status,
+
+        version: versionNumber,
+
+        sections
+
+    };
+
+
+    // SAVE VERSION
+
+    await connection.execute(
+        `
+        INSERT INTO dynamic_form_versions
+        (
+            form_id,
+            version_number,
+            form_snapshot,
+            created_by
+        )
+        VALUES (?, ?, ?, ?)
+        `,
+        [
+            formId,
+            versionNumber,
+            JSON.stringify(snapshot),
+            createdBy
+        ]
+    );
+
+
+    return snapshot;
+
+};
+
+
+
+
+
+// ========================================
 // CONSTANTS
 // ========================================
 
@@ -455,6 +545,19 @@ export const createDynamicForm = async (req, res) => {
 
         }
 
+
+
+        // ========================================
+        // SAVE INITIAL VERSION
+        // ========================================
+
+        await saveFormVersion(
+            connection,
+            formId,
+            1,
+            req.user.id
+        );
+
         await connection.commit();
 
         return res.status(201).json({
@@ -767,16 +870,32 @@ export const submitDynamicForm = async (req, res) => {
 
         // Check form
 
-        const [forms] = await connection.execute(
-            `
-            SELECT *
-            FROM dynamic_forms
-            WHERE id = ?
-            AND status = 'PUBLISHED'
-            LIMIT 1
-            `,
-            [id]
-        );
+        // const [forms] = await connection.execute(
+        //     `
+        //     SELECT *
+        //     FROM dynamic_forms
+        //     WHERE id = ?
+        //     AND status = 'PUBLISHED'
+        //     LIMIT 1
+        //     `,
+        //     [id]
+        // );
+
+        const [forms] = await connection.execute(`
+            SELECT
+    id,
+    title,
+    description,
+    status,
+    current_version
+FROM dynamic_forms
+WHERE id = ?
+AND status = 'PUBLISHED'
+LIMIT 1
+FOR UPDATE
+            
+            
+            `)
 
         if (!forms.length) {
             await connection.rollback();
@@ -1069,36 +1188,82 @@ export const submitDynamicForm = async (req, res) => {
 
         // Create form snapshot
 
+        // const formSnapshot = {
+        //     id: forms[0].id,
+        //     title: forms[0].title,
+        //     description: forms[0].description,
+        //     sections
+        // };
+
+
+        // ========================================
+        // CREATE FORM SNAPSHOT
+        // ========================================
+
         const formSnapshot = {
+
             id: forms[0].id,
+
             title: forms[0].title,
+
             description: forms[0].description,
+
+            version: forms[0].current_version,
+
             sections
+
         };
 
-
         // Create submission
+
+        // const [submissionResult] =
+        //     await connection.execute(
+        //         `
+        //         INSERT INTO dynamic_form_submissions
+        //         (
+        //             form_id,
+        //             user_id,
+        //             form_snapshot
+        //         )
+        //         VALUES (?, ?, ?)
+        //         `,
+        //         [
+        //             id,
+        //             userId,
+        //             JSON.stringify(formSnapshot)
+        //         ]
+        //     );
+
+        // const submissionId =
+        //     submissionResult.insertId;
+
+
+        // ========================================
+        // CREATE SUBMISSION
+        // ========================================
 
         const [submissionResult] =
             await connection.execute(
                 `
-                INSERT INTO dynamic_form_submissions
-                (
-                    form_id,
-                    user_id,
-                    form_snapshot
-                )
-                VALUES (?, ?, ?)
-                `,
+        INSERT INTO dynamic_form_submissions
+        (
+            form_id,
+            user_id,
+            form_version,
+            form_snapshot
+        )
+        VALUES (?, ?, ?, ?)
+        `,
                 [
                     id,
                     userId,
+                    forms[0].current_version,
                     JSON.stringify(formSnapshot)
                 ]
             );
 
-        const submissionId =
-            submissionResult.insertId;
+
+        const submissionId = submissionResult.insertId;
 
 
         // Save all answers
@@ -1389,6 +1554,7 @@ export const getSubmissionDetails = async (req, res) => {
                 s.user_id,
                 s.form_snapshot,
                 s.submitted_at,
+                s.form_version,
 
                 u.name AS user_name,
                 u.email AS user_email,
@@ -1508,6 +1674,7 @@ export const getSubmissionDetails = async (req, res) => {
                 submission_id: submission.id,
 
                 form_id: submission.form_id,
+                form_version: submission.form_version,
 
                 form: parseJSON(
                     submission.form_snapshot,
@@ -1628,6 +1795,583 @@ export const downloadFormFile = async (req, res) => {
         return res.status(500).json({
             success: false,
             message: "Failed to download file."
+        });
+
+    }
+
+};
+
+
+
+
+// ========================================
+// ADMIN UPDATE DYNAMIC FORM
+// VERSIONING ENABLED
+// ========================================
+
+export const updateDynamicForm = async (req, res) => {
+
+    let connection;
+
+    try {
+
+        if (!isAdmin(req)) {
+            return res.status(403).json({
+                success: false,
+                message: "Admin access required."
+            });
+        }
+
+
+        const { id } = req.params;
+
+        if (
+            !Number.isInteger(Number(id)) ||
+            Number(id) <= 0
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid form ID."
+            });
+        }
+
+
+        const data = req.body;
+
+        const validationError = validateFormData(data);
+
+        if (validationError) {
+            return res.status(400).json({
+                success: false,
+                message: validationError
+            });
+        }
+
+
+        const {
+            title,
+            description,
+            status = "DRAFT",
+            sections
+        } = data;
+
+
+        if (
+            !["DRAFT", "PUBLISHED", "ARCHIVED"].includes(status)
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid form status."
+            });
+        }
+
+
+        connection = await db.getConnection();
+
+        await connection.beginTransaction();
+
+
+        // ========================================
+        // CHECK FORM
+        // ========================================
+
+        const [forms] = await connection.execute(
+            `
+            SELECT
+                id,
+                current_version
+            FROM dynamic_forms
+            WHERE id = ?
+            LIMIT 1
+            FOR UPDATE
+            `,
+            [id]
+        );
+
+
+        if (!forms.length) {
+
+            await connection.rollback();
+
+            return res.status(404).json({
+                success: false,
+                message: "Form not found."
+            });
+
+        }
+
+
+        const currentVersion = Number(
+            forms[0].current_version
+        );
+
+        const newVersion = currentVersion + 1;
+
+
+        // ========================================
+        // UPDATE MAIN FORM
+        // ========================================
+
+        await connection.execute(
+            `
+            UPDATE dynamic_forms
+            SET
+                title = ?,
+                description = ?,
+                status = ?,
+                current_version = ?
+            WHERE id = ?
+            `,
+            [
+                title.trim(),
+                description || null,
+                status,
+                newVersion,
+                id
+            ]
+        );
+
+
+        // ========================================
+        // DELETE OLD SECTIONS
+        // ========================================
+
+        await connection.execute(
+            `
+            DELETE FROM dynamic_form_sections
+            WHERE form_id = ?
+            `,
+            [id]
+        );
+
+
+        // ========================================
+        // CREATE NEW SECTIONS AND FIELDS
+        // ========================================
+
+        for (
+            let sectionIndex = 0;
+            sectionIndex < sections.length;
+            sectionIndex++
+        ) {
+
+            const section = sections[sectionIndex];
+
+
+            const [sectionResult] =
+                await connection.execute(
+                    `
+                    INSERT INTO dynamic_form_sections
+                    (
+                        form_id,
+                        section_title,
+                        section_description,
+                        sort_order
+                    )
+                    VALUES (?, ?, ?, ?)
+                    `,
+                    [
+                        id,
+                        section.section_title.trim(),
+                        section.section_description || null,
+                        section.sort_order || sectionIndex + 1
+                    ]
+                );
+
+
+            const sectionId = sectionResult.insertId;
+
+
+            // INSERT FIELDS
+
+            for (
+                let fieldIndex = 0;
+                fieldIndex < section.fields.length;
+                fieldIndex++
+            ) {
+
+                const field = section.fields[fieldIndex];
+
+
+                await connection.execute(
+                    `
+                    INSERT INTO dynamic_form_fields
+                    (
+                        form_id,
+                        section_id,
+                        label,
+                        field_name,
+                        field_type,
+                        placeholder,
+                        help_text,
+                        options,
+                        is_required,
+                        accept,
+                        max_files,
+                        max_file_size_mb,
+                        sort_order
+                    )
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    `,
+                    [
+                        id,
+                        sectionId,
+                        field.label.trim(),
+                        field.field_name,
+                        field.field_type,
+                        field.placeholder || null,
+                        field.help_text || null,
+                        JSON.stringify(field.options || []),
+                        field.is_required ? 1 : 0,
+                        field.accept || null,
+                        field.max_files || 1,
+                        field.max_file_size_mb || 10,
+                        field.sort_order || fieldIndex + 1
+                    ]
+                );
+
+            }
+
+        }
+
+
+        // ========================================
+        // SAVE NEW VERSION SNAPSHOT
+        // ========================================
+
+        await saveFormVersion(
+            connection,
+            Number(id),
+            newVersion,
+            req.user.id
+        );
+
+
+        // ========================================
+        // COMMIT
+        // ========================================
+
+        await connection.commit();
+
+
+        return res.status(200).json({
+
+            success: true,
+
+            message: "Dynamic form updated successfully.",
+
+            form_id: Number(id),
+
+            previous_version: currentVersion,
+
+            current_version: newVersion,
+
+            status
+
+        });
+
+
+    } catch (error) {
+
+        if (connection) {
+            await connection.rollback();
+        }
+
+        console.error("Update Dynamic Form:", error);
+
+
+        return res.status(500).json({
+
+            success: false,
+
+            message: "Failed to update dynamic form."
+
+        });
+
+    } finally {
+
+        if (connection) {
+            connection.release();
+        }
+
+    }
+
+};
+
+
+// ========================================
+// 10. ADMIN DELETE DYNAMIC FORM
+// ========================================
+
+export const deleteDynamicForm = async (req, res) => {
+
+    let connection;
+
+    try {
+
+        // ADMIN CHECK
+
+        if (!isAdmin(req)) {
+            return res.status(403).json({
+                success: false,
+                message: "Admin access required."
+            });
+        }
+
+
+        const { id } = req.params;
+
+
+        // VALIDATE ID
+
+        if (
+            !Number.isInteger(Number(id)) ||
+            Number(id) <= 0
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid form ID."
+            });
+        }
+
+
+        connection = await db.getConnection();
+
+        await connection.beginTransaction();
+
+
+        // CHECK FORM EXISTS
+
+        const [forms] = await connection.execute(
+            `
+            SELECT id, title, status
+            FROM dynamic_forms
+            WHERE id = ?
+            LIMIT 1
+            FOR UPDATE
+            `,
+            [id]
+        );
+
+
+        if (!forms.length) {
+
+            await connection.rollback();
+
+            return res.status(404).json({
+                success: false,
+                message: "Form not found."
+            });
+
+        }
+
+
+        // CHECK EXISTING SUBMISSIONS
+
+        const [submissions] = await connection.execute(
+            `
+            SELECT COUNT(*) AS total
+            FROM dynamic_form_submissions
+            WHERE form_id = ?
+            `,
+            [id]
+        );
+
+
+        const totalSubmissions = Number(
+            submissions[0].total
+        );
+
+
+        // IF SUBMISSIONS EXIST
+        // ARCHIVE FORM INSTEAD OF PERMANENT DELETE
+
+        if (totalSubmissions > 0) {
+
+            await connection.execute(
+                `
+                UPDATE dynamic_forms
+                SET status = 'ARCHIVED'
+                WHERE id = ?
+                `,
+                [id]
+            );
+
+
+            await connection.commit();
+
+
+            return res.status(200).json({
+
+                success: true,
+
+                message:
+                    "Form has existing submissions. It has been archived instead of permanently deleted.",
+
+                form_id: Number(id),
+
+                status: "ARCHIVED",
+
+                total_submissions: totalSubmissions
+
+            });
+
+        }
+
+
+        // NO SUBMISSIONS
+        // PERMANENT DELETE
+
+        await connection.execute(
+            `
+            DELETE FROM dynamic_forms
+            WHERE id = ?
+            `,
+            [id]
+        );
+
+
+        // Sections and fields will automatically
+        // delete because of ON DELETE CASCADE.
+
+
+        await connection.commit();
+
+
+        return res.status(200).json({
+
+            success: true,
+
+            message: "Dynamic form deleted successfully.",
+
+            form_id: Number(id),
+
+            deleted: true
+
+        });
+
+
+    } catch (error) {
+
+        if (connection) {
+            await connection.rollback();
+        }
+
+        console.error("Delete Dynamic Form:", error);
+
+
+        return res.status(500).json({
+
+            success: false,
+
+            message: "Failed to delete dynamic form."
+
+        });
+
+
+    } finally {
+
+        if (connection) {
+            connection.release();
+        }
+
+    }
+
+};
+
+
+
+// ========================================
+// ADMIN GET FORM VERSION HISTORY
+// ========================================
+
+export const getFormVersionHistory = async (req, res) => {
+
+    try {
+
+        if (!isAdmin(req)) {
+            return res.status(403).json({
+                success: false,
+                message: "Admin access required."
+            });
+        }
+
+
+        const { id } = req.params;
+
+
+        if (
+            !Number.isInteger(Number(id)) ||
+            Number(id) <= 0
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid form ID."
+            });
+        }
+
+
+        const [forms] = await db.execute(
+            `
+            SELECT id, title, current_version
+            FROM dynamic_forms
+            WHERE id = ?
+            LIMIT 1
+            `,
+            [id]
+        );
+
+
+        if (!forms.length) {
+            return res.status(404).json({
+                success: false,
+                message: "Form not found."
+            });
+        }
+
+
+        const [versions] = await db.execute(
+            `
+            SELECT
+                v.id,
+                v.form_id,
+                v.version_number,
+                v.created_by,
+                v.created_at,
+                u.name AS created_by_name
+            FROM dynamic_form_versions v
+            LEFT JOIN users u
+                ON u.id = v.created_by
+            WHERE v.form_id = ?
+            ORDER BY v.version_number DESC
+            `,
+            [id]
+        );
+
+
+        return res.status(200).json({
+
+            success: true,
+
+            form: forms[0],
+
+            total_versions: versions.length,
+
+            data: versions
+
+        });
+
+
+    } catch (error) {
+
+        console.error("Get Form Version History:", error);
+
+        return res.status(500).json({
+
+            success: false,
+
+            message: "Failed to fetch form version history."
+
         });
 
     }
