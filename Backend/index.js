@@ -1355,17 +1355,7 @@ CREATE TABLE IF NOT EXISTS dynamic_form_versions (
             "INT NULL"
         );
 
-        await addForeignKeyIfNotExists(
-            "dynamic_form_submissions",
-            "fk_dynamic_submission_query",
-            `
-    ALTER TABLE dynamic_form_submissions
-    ADD CONSTRAINT fk_dynamic_submission_query
-    FOREIGN KEY (query_id)
-    REFERENCES \`query\`(id)
-    ON DELETE SET NULL
-    `
-        );
+
 
 
         const addForeignKeyIfNotExists = async (
@@ -1402,6 +1392,19 @@ CREATE TABLE IF NOT EXISTS dynamic_form_versions (
      FOREIGN KEY (batch_id)
      REFERENCES batch(id)
      ON DELETE SET NULL`
+        );
+
+
+        await addForeignKeyIfNotExists(
+            "dynamic_form_submissions",
+            "fk_dynamic_submission_query",
+            `
+    ALTER TABLE dynamic_form_submissions
+    ADD CONSTRAINT fk_dynamic_submission_query
+    FOREIGN KEY (query_id)
+    REFERENCES \`query\`(id)
+    ON DELETE SET NULL
+    `
         );
 
         // MEET LINK BATCH FOREIGN KEY
