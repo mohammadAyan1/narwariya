@@ -4,7 +4,8 @@ import express from "express";
 import requiredAuth from "../middlewares/auth.js";
 
 import {
-    getFormDataByQueryId
+    getFormDataByQueryId,
+    getFormDataByQueryIdForAdmin
 } from "../controllers/dynamicForm.controllers.js";
 
 import {
@@ -118,6 +119,43 @@ router.get(
 );
 
 
+
+
+router.get(
+    "/admin/:id/versions",
+    requiredAuth,
+    authorization,
+    getFormVersionHistory
+);
+
+
+// USER GET QUERY DETAILS WITH FORM DATA
+
+router.get(
+    "/query/:query_id/details",
+    requiredAuth,
+    getFormDataByQueryId
+);
+
+
+
+
+router.get(
+    "/admin/query/:query_id/details",
+    requiredAuth,
+    authorization,
+    getFormDataByQueryIdForAdmin
+);
+
+
+
+router.get(
+    "/files/:id/download",
+    requiredAuth,
+    downloadFormFile
+);
+
+
 // 8. USER SUBMIT FORM
 
 router.post(
@@ -132,11 +170,6 @@ router.post(
 // FILE DOWNLOAD
 // ========================================
 
-router.get(
-    "/files/:id/download",
-    requiredAuth,
-    downloadFormFile
-);
 
 
 
@@ -165,21 +198,6 @@ router.delete(
 
 
 
-router.get(
-    "/admin/:id/versions",
-    requiredAuth,
-    authorization,
-    getFormVersionHistory
-);
-
-
-// USER GET QUERY DETAILS WITH FORM DATA
-
-router.get(
-    "/query/:query_id/details",
-    requiredAuth,
-    getFormDataByQueryId
-);
 
 export default router;
 
