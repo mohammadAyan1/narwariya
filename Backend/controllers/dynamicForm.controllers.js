@@ -837,18 +837,21 @@ export const submitDynamicForm = async (req, res) => {
 
         const userId = req.user.id;
 
+        const queryId = req.body.query_id;
+
         const answers = parseJSON(
             req.body.answers,
             null
         );
 
         if (
+            !queryId ||
             !Number.isInteger(Number(id)) ||
             Number(id) <= 0
         ) {
             return res.status(400).json({
                 success: false,
-                message: "Invalid form ID."
+                message: "Valid query_id is required."
             });
         }
 
@@ -1186,6 +1189,29 @@ FOR UPDATE
         }
 
 
+
+        const [queries] = await connection.execute(
+            `
+    SELECT id
+    FROM \`query\`
+    WHERE id = ?
+    AND user_id = ?
+    LIMIT 1
+    `,
+            [queryId, userId]
+        );
+
+        if (!queries.length) {
+
+            await connection.rollback();
+
+            return res.status(404).json({
+                success: false,
+                message: "Query not found or does not belong to this user."
+            });
+
+        }
+
         // Create form snapshot
 
         // const formSnapshot = {
@@ -1242,6 +1268,30 @@ FOR UPDATE
         // CREATE SUBMISSION
         // ========================================
 
+        // const [submissionResult] =
+        //     await connection.execute(
+        //         `
+        // INSERT INTO dynamic_form_submissions
+        // (
+        //     form_id,
+        //     user_id,
+        //     form_version,
+        //     form_snapshot
+        // )
+        // VALUES (?, ?, ?, ?)
+        // `,
+        //         [
+        //             id,
+        //             userId,
+        //             forms[0].current_version,
+        //             JSON.stringify(formSnapshot)
+        //         ]
+        //     );
+
+
+        // const submissionId = submissionResult.insertId;
+
+
         const [submissionResult] =
             await connection.execute(
                 `
@@ -1249,22 +1299,22 @@ FOR UPDATE
         (
             form_id,
             user_id,
+            query_id,
             form_version,
             form_snapshot
         )
-        VALUES (?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?)
         `,
                 [
                     id,
                     userId,
+                    queryId,
                     forms[0].current_version,
                     JSON.stringify(formSnapshot)
                 ]
             );
 
-
         const submissionId = submissionResult.insertId;
-
 
         // Save all answers
 
@@ -1478,6 +1528,12 @@ export const getFormSubmissions = async (req, res) => {
 
                 s.id AS submission_id,
 
+                s.query_id,
+q.query AS query_text,
+q.status AS query_status,
+q.assignment_id,
+q.employee_id,
+
                 s.form_id,
 
                 s.user_id,
@@ -1494,6 +1550,9 @@ export const getFormSubmissions = async (req, res) => {
 
             LEFT JOIN users u
                 ON u.id = s.user_id
+
+            LEFT JOIN query q
+                ON q.id = s.query_id
 
             WHERE s.form_id = ?
 
@@ -1556,6 +1615,13 @@ export const getSubmissionDetails = async (req, res) => {
                 s.submitted_at,
                 s.form_version,
 
+                s.query_id,
+
+q.query AS query_text,
+q.status AS query_status,
+q.assignment_id,
+q.employee_id,
+
                 u.name AS user_name,
                 u.email AS user_email,
                 u.phone AS user_phone,
@@ -1573,6 +1639,9 @@ export const getSubmissionDetails = async (req, res) => {
 
             LEFT JOIN users admin
                 ON admin.id = f.created_by
+            
+            LEFT JOIN query q
+                ON q.id = s.query_id
 
             WHERE s.id = ?
 

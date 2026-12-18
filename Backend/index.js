@@ -1349,6 +1349,23 @@ CREATE TABLE IF NOT EXISTS dynamic_form_versions (
         await addColumn("dynamic_form_submissions", "form_version", "INT NOT NULL DEFAULT 1")
 
 
+        await addColumn(
+            "dynamic_form_submissions",
+            "query_id",
+            "INT NULL"
+        );
+
+        await addForeignKeyIfNotExists(
+            "dynamic_form_submissions",
+            "fk_dynamic_submission_query",
+            `
+    ALTER TABLE dynamic_form_submissions
+    ADD CONSTRAINT fk_dynamic_submission_query
+    FOREIGN KEY (query_id)
+    REFERENCES \`query\`(id)
+    ON DELETE SET NULL
+    `
+        );
 
 
         const addForeignKeyIfNotExists = async (
