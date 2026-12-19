@@ -124,7 +124,6 @@ router.get(
 
 
 // GET OBSERVATION BY ID
-
 router.get(
     "/:id",
     requiredAuth,
