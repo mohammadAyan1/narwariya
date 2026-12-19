@@ -149,7 +149,7 @@ export const createBulkQueries = async (req, res) => {
                     query,
                     status
 
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
                 [
                     assignedUser,
                     employee_id || null,
