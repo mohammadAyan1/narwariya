@@ -461,7 +461,8 @@ const getUserCompleteReport = async (
 
             search_target_region,
 
-            ai_platform,
+            ai_platform_one,
+            ai_platform_two,
 
             query,
 
