@@ -1760,7 +1760,8 @@ export const getQueryStatusHistory = async (req, res) => {
 
                 q.search_target_region,
 
-                q.ai_platform,
+                q.ai_platform_one,
+                q.ai_platform_two,
 
                 q.query AS query_details,
 
