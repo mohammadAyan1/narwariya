@@ -381,6 +381,7 @@ export const getAllUsers = async (req, res) => {
         u.otp_verify,
         u.role,
         u.joining_date,
+        u.stage_joining_date,
         u.actual_password,
         u.is_deactive,
 
@@ -522,6 +523,7 @@ export const login = async (req, res) => {
         u.role,
         u.is_deactive,
         u.joining_date,
+        u.stage_joining_date,
 
         s.id AS shift_id,
         s.shift_name,
@@ -720,6 +722,7 @@ export const adminLoginAsUser = async (req, res) => {
                 u.role,
                 u.is_deactive,
                 u.joining_date,
+                u.stage_joining_date,
 
                 s.id AS shift_id,
                 s.shift_name,
@@ -846,6 +849,7 @@ export const adminLoginAsUser = async (req, res) => {
                 image_url: user.image_url,
 
                 joining_date: user.joining_date,
+                stage_joining_date: user.stage_joining_date,
 
                 shift_id: user.shift_id,
                 shift_name: user.shift_name,
@@ -972,6 +976,7 @@ export const employeeLogin = async (req, res) => {
         u.role,
         u.is_deactive,
         u.joining_date,
+        u.stage_joining_date,
 
         s.id AS shift_id,
         s.shift_name,
@@ -1354,7 +1359,7 @@ export const assignUserShiftStages = async (req, res) => {
 
         // const userId = req.user.id;
 
-        const { shift_id, stages_id, userId } = req.body;
+        const { shift_id, stages_id, userId, stage_joining_date } = req.body;
 
 
         if (!shift_id && !stages_id) {
@@ -1365,12 +1370,12 @@ export const assignUserShiftStages = async (req, res) => {
         }
 
         await db.execute(
-            `UPDATE users SET shift_id=?, stages_id=?  WHERE id = ?`,
-            [shift_id || null, stages_id || null, userId]
+            `UPDATE users SET shift_id=?, stages_id=?,stage_joining_date=?  WHERE id = ?`,
+            [shift_id || null, stages_id || null, stage_joining_date, userId]
         );
 
         const [updatedUser] = await db.execute(
-            `SELECT id, name, email, phone, role, image_url, shift_id, stages_id
+            `SELECT id, name, email, phone, role, image_url, shift_id, stages_id,stage_joining_date
              FROM users WHERE id = ?`,
             [userId]
         );
@@ -1481,7 +1486,7 @@ export const changePassword = async (req, res) => {
 export const adminChangePassword = async (req, res) => {
     try {
 
-        
+
 
         const { new_password, userId } = req.body;
 

@@ -2856,6 +2856,8 @@ CREATE TABLE IF NOT EXISTS dynamic_form_versions (
 
     form_id INT NOT NULL,
 
+    user_id INT,
+
     created_by INT NOT NULL,
 
     duration_value INT NOT NULL,
@@ -2876,6 +2878,10 @@ CREATE TABLE IF NOT EXISTS dynamic_form_versions (
         ON DELETE CASCADE,
 
     FOREIGN KEY (created_by)
+        REFERENCES users(id)
+        ON DELETE RESTRICT,
+    
+    FOREIGN KEY (user_id)
         REFERENCES users(id)
         ON DELETE RESTRICT
 
@@ -2898,6 +2904,7 @@ CREATE TABLE IF NOT EXISTS dynamic_form_versions (
             `)
         }
         await addColumn("query", "ai_platform_two", "VARCHAR(50)");
+        await addColumn("dynamic_form_report_schedules", "user_id", "INT");
         await addColumn("user_sessions", "remark", "VARCHAR(30)");
         await addColumn("users_log", "reamrk", "VARCHAR(100)");
         await addColumn("course_purchase", "status", "ENUM('PENDING','APPROVE','REJECT') DEFAULT 'PENDING'");
@@ -2938,6 +2945,10 @@ CREATE TABLE IF NOT EXISTS dynamic_form_versions (
 
         await addColumn("dynamic_forms", "current_version", "INT NOT NULL DEFAULT 1")
         await addColumn("dynamic_form_submissions", "form_version", "INT NOT NULL DEFAULT 1")
+
+
+        // await addColumn("users", "stage_joining_date", "DATETIME")
+        await addColumn("users", "stage_joining_date", "DATETIME");
 
 
         await addColumn(

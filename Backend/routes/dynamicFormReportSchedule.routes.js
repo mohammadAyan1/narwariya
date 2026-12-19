@@ -42,7 +42,6 @@ router.get(
 router.get(
     "/:form_id",
     requiredAuth,
-    authorization,
     getDynamicFormReportSchedule
 );
 

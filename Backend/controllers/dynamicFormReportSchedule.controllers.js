@@ -43,7 +43,7 @@ export const setDynamicFormReportSchedule = async (req, res) => {
         }
 
 
-        const { form_id, duration_value, duration_unit } = req.body;
+        const { form_id, duration_value, duration_unit, user_id } = req.body;
 
         const created_by = req.user.id;
 
@@ -127,9 +127,10 @@ export const setDynamicFormReportSchedule = async (req, res) => {
                 form_id,
                 created_by,
                 duration_value,
-                duration_unit
+                duration_unit,
+                user_id
             )
-            VALUES (?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?)
 
             ON DUPLICATE KEY UPDATE
 
@@ -141,7 +142,9 @@ export const setDynamicFormReportSchedule = async (req, res) => {
                 form_id,
                 created_by,
                 duration_value,
-                unit
+                unit,
+                user_id
+
             ]
         );
 
@@ -207,17 +210,13 @@ export const getDynamicFormReportSchedule = async (req, res) => {
 
     try {
 
-        if (!isAdmin(req)) {
 
-            return res.status(403).json({
-                success: false,
-                message: "Admin access required."
-            });
-
-        }
 
 
         const { form_id } = req.params;
+
+
+        const { id } = req.user
 
 
         if (
@@ -251,7 +250,9 @@ export const getDynamicFormReportSchedule = async (req, res) => {
 
                 s.duration_unit,
 
-                s.created_at
+                s.created_at,
+
+                us.name AS user_name
 
             FROM dynamic_form_report_schedules s
 
@@ -261,11 +262,14 @@ export const getDynamicFormReportSchedule = async (req, res) => {
             JOIN users u
                 ON u.id = s.created_by
 
-            WHERE s.form_id = ?
+
+            JOIN users us
+                ON us.id = s.user_id
+            WHERE s.form_id = ? AND s.user_id = ?
 
             LIMIT 1
             `,
-            [form_id]
+            [form_id, id]
         );
 
 
@@ -345,7 +349,9 @@ export const getAllDynamicFormReportSchedules = async (req, res) => {
 
                 s.duration_unit,
 
-                s.created_at
+                s.created_at,
+
+                us.name AS user_name
 
             FROM dynamic_form_report_schedules s
 
@@ -354,6 +360,9 @@ export const getAllDynamicFormReportSchedules = async (req, res) => {
 
             JOIN users u
                 ON u.id = s.created_by
+
+            JOIN users us
+                ON us.id = s.user_id
 
             ORDER BY s.created_at DESC
             `
