@@ -5346,3 +5346,292 @@ export const getFormDataByQueryIdForAdmin = async (req, res) => {
     }
 
 };
+
+
+
+// ========================================
+// ADMIN UPDATE USER SUBMITTED FORM
+// ========================================
+
+export const updateSubmittedFormByAdmin = async (req, res) => {
+
+    let connection;
+
+    try {
+
+        // ========================================
+        // ADMIN CHECK
+        // ========================================
+
+        if (!isAdmin(req)) {
+            return res.status(403).json({
+                success: false,
+                message: "Admin access required."
+            });
+        }
+
+
+        // ========================================
+        // VALIDATE SUBMISSION ID
+        // ========================================
+
+        const submissionId = Number(req.params.id);
+
+        if (!Number.isInteger(submissionId) || submissionId <= 0) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid submission ID."
+            });
+        }
+
+
+        // ========================================
+        // VALIDATE REQUEST BODY
+        // ========================================
+
+        const { answers } = req.body;
+
+        if (!Array.isArray(answers) || !answers.length) {
+            return res.status(400).json({
+                success: false,
+                message: "Answers array is required."
+            });
+        }
+
+
+        connection = await db.getConnection();
+
+        await connection.beginTransaction();
+
+
+        // ========================================
+        // CHECK SUBMISSION
+        // ========================================
+
+        const [submissions] = await connection.execute(
+            `
+            SELECT
+                id,
+                form_id,
+                user_id,
+                query_id,
+                status
+            FROM dynamic_form_submissions
+            WHERE id = ?
+            LIMIT 1
+            FOR UPDATE
+            `,
+            [submissionId]
+        );
+
+
+        if (!submissions.length) {
+
+            await connection.rollback();
+
+            return res.status(404).json({
+                success: false,
+                message: "Submission not found."
+            });
+
+        }
+
+
+        const submission = submissions[0];
+
+
+        // ========================================
+        // ONLY SUBMITTED FORMS CAN BE UPDATED
+        // ========================================
+
+        if (submission.status !== "SUBMITTED") {
+
+            await connection.rollback();
+
+            return res.status(400).json({
+                success: false,
+                message: "Only submitted forms can be updated."
+            });
+
+        }
+
+
+        // ========================================
+        // VALIDATE ANSWER IDS
+        // ========================================
+
+        const answerIds = answers.map(item => Number(item.answer_id));
+
+        if (
+            answerIds.some(id => !Number.isInteger(id) || id <= 0) ||
+            new Set(answerIds).size !== answerIds.length
+        ) {
+
+            await connection.rollback();
+
+            return res.status(400).json({
+                success: false,
+                message: "Invalid or duplicate answer IDs."
+            });
+
+        }
+
+
+        // ========================================
+        // FETCH EXISTING ANSWERS
+        // ========================================
+
+        const placeholders = answerIds.map(() => "?").join(",");
+
+        const [existingAnswers] = await connection.execute(
+            `
+            SELECT
+                id,
+                submission_id,
+                field_id,
+                field_snapshot,
+                answer_value
+            FROM dynamic_form_answers
+            WHERE submission_id = ?
+            AND id IN (${placeholders})
+            FOR UPDATE
+            `,
+            [submissionId, ...answerIds]
+        );
+
+
+        if (existingAnswers.length !== answers.length) {
+
+            await connection.rollback();
+
+            return res.status(400).json({
+                success: false,
+                message: "One or more answer IDs do not belong to this submission."
+            });
+
+        }
+
+
+        // ========================================
+        // UPDATE ANSWERS
+        // ========================================
+
+        for (const item of answers) {
+
+            const answerId = Number(item.answer_id);
+
+            const existingAnswer = existingAnswers.find(
+                answer => Number(answer.id) === answerId
+            );
+
+
+            if (!existingAnswer) {
+                throw new Error("Invalid answer ID.");
+            }
+
+
+            // Get field configuration
+            const field = parseJSON(
+                existingAnswer.field_snapshot,
+                {}
+            );
+
+
+            // File fields are not editable through this JSON API.
+            // Existing uploaded files will remain unchanged.
+            if (field.field_type === "file") {
+                throw new Error(
+                    `File field "${field.label}" cannot be updated through this API.`
+                );
+            }
+
+
+            // Validate updated value using existing helper
+            validateAnswerValue(
+                field,
+                item.value,
+                true
+            );
+
+
+            // Save updated answer
+            await connection.execute(
+                `
+                UPDATE dynamic_form_answers
+                SET answer_value = ?
+                WHERE id = ?
+                AND submission_id = ?
+                `,
+                [
+                    JSON.stringify(item.value),
+                    answerId,
+                    submissionId
+                ]
+            );
+
+        }
+
+
+        // ========================================
+        // COMMIT
+        // ========================================
+
+        await connection.commit();
+
+
+        return res.status(200).json({
+
+            success: true,
+
+            message: "Submitted form updated successfully.",
+
+            submission_id: submissionId,
+
+            form_id: submission.form_id,
+
+            user_id: submission.user_id,
+
+            query_id: submission.query_id,
+
+            updated_answers: answers.length
+
+        });
+
+
+    } catch (error) {
+
+        if (connection) {
+            await connection.rollback();
+        }
+
+        console.error(
+            "Admin Update Submitted Form:",
+            error
+        );
+
+
+        const clientError =
+            /required|Invalid|invalid|must be|email|number|date|selection|options|cannot be updated/i
+                .test(error.message || "");
+
+
+        return res.status(clientError ? 400 : 500).json({
+
+            success: false,
+
+            message: clientError
+                ? error.message
+                : "Failed to update submitted form."
+
+        });
+
+
+    } finally {
+
+        if (connection) {
+            connection.release();
+        }
+
+    }
+
+};

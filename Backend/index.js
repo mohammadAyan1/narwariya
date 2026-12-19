@@ -1980,7 +1980,8 @@ async function startServer() {
         assigned_category VARCHAR(50),
         subcategory VARCHAR(50),
         search_target_region VARCHAR(50),
-        ai_platform VARCHAR(50),
+        ai_platform_one VARCHAR(50),
+        ai_platform_two VARCHAR(50),
         query TEXT,
         status ENUM(
         'PENDING',
@@ -2884,6 +2885,19 @@ CREATE TABLE IF NOT EXISTS dynamic_form_versions (
 
         // ADD COLUMN
 
+
+        const [result] = await db.query(
+            `SHOW COLUMNS FROM query LIKE ?`,
+            ["ai_platform_one"]
+        );
+
+        if (result.length === 0) {
+            await db.execute(`
+            ALTER TABLE IF NOT EXISTS query
+            RENAME COLUMN ai_platform TO ai_platform_one;
+            `)
+        }
+        await addColumn("query", "ai_platform_two", "VARCHAR(50)");
         await addColumn("user_sessions", "remark", "VARCHAR(30)");
         await addColumn("users_log", "reamrk", "VARCHAR(100)");
         await addColumn("course_purchase", "status", "ENUM('PENDING','APPROVE','REJECT') DEFAULT 'PENDING'");

@@ -227,7 +227,8 @@ import {
     updateDynamicForm,
     getFormVersionHistory,
     getFormDataByQueryId,
-    getFormDataByQueryIdForAdmin
+    getFormDataByQueryIdForAdmin,
+    updateSubmittedFormByAdmin
 } from "../controllers/dynamicForm.controllers.js";
 
 const router = express.Router();
@@ -254,5 +255,14 @@ router.put("/:id/draft", requiredAuth, dynamicFormUpload, saveDynamicFormDraft);
 
 router.get("/:id", requiredAuth, getDynamicFormById);
 router.post("/:id/submit", requiredAuth, dynamicFormUpload, submitDynamicForm);
+
+// ADMIN UPDATE USER SUBMITTED FORM
+
+router.put(
+    "/admin/submission/:id",
+    requiredAuth,
+    authorization,
+    updateSubmittedFormByAdmin
+);
 
 export default router;

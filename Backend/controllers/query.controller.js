@@ -92,7 +92,8 @@ export const createBulkQueries = async (req, res) => {
                 assigned_category,
                 subcategory,
                 search_target_region,
-                ai_platform,
+                ai_platform_one,
+                ai_platform_two,
                 query,
                 user_id
             } = item;
@@ -143,7 +144,8 @@ export const createBulkQueries = async (req, res) => {
                     assigned_category,
                     subcategory,
                     search_target_region,
-                    ai_platform,
+                    ai_platform_one,
+                    ai_platform_two,
                     query,
                     status
 
@@ -155,7 +157,8 @@ export const createBulkQueries = async (req, res) => {
                     assigned_category || null,
                     subcategory || null,
                     search_target_region || null,
-                    ai_platform || null,
+                    ai_platform_one || null,
+                    ai_platform_two || null,
                     query.trim(),
                     status
                 ]
@@ -439,7 +442,8 @@ export const updateQuery = async (req, res) => {
             "assigned_category",
             "subcategory",
             "search_target_region",
-            "ai_platform",
+            "ai_platform_one",
+            "ai_platform_two",
             "query"
         ];
 
