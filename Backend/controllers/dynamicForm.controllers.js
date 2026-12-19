@@ -5061,7 +5061,7 @@ export const getFormDataByQueryIdForAdmin = async (req, res) => {
 
         const { query_id } = req.params;
 
-        const { userId } = req.body;
+        const { userId } = req.query;
 
 
 
