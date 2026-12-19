@@ -2893,7 +2893,7 @@ CREATE TABLE IF NOT EXISTS dynamic_form_versions (
 
         if (result.length === 0) {
             await db.execute(`
-            ALTER TABLE IF NOT EXISTS query
+            ALTER TABLE query
             RENAME COLUMN ai_platform TO ai_platform_one;
             `)
         }
